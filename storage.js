@@ -1,639 +1,1346 @@
-/**
- * SmartPOS – Basic | Storage Abstraction Layer
- * Hỗ trợ đồng bộ thống nhất giữa:
- *   1. LocalStorage (trình duyệt cục bộ)
- *   2. GitHub REST API (lưu file JSON trong repository)
- *   3. Supabase REST API (bảng key-value: smartpos_store)
- */
-const SmartStorage = (function () {
-  const CONFIG_KEY = "smartpos_basic_config_v1";
-  const DATA_KEY = "smartpos_basic_data_v1";
+/* SmartPOS – Basic | Flat Minimalist Design System (NO GRADIENTS) */
+:root {
+  --primary-color: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-soft: #eff6ff;
+  --primary-text: #ffffff;
 
-  const DEFAULT_PRINT_TEMPLATE = `<div style="text-align:center;">
-  <div style="font-size:1.25em;font-weight:700;line-height:1.25;">[TITLE]</div>
-  <div style="font-size:0.88em;color:#475569;margin-top:2px;">[ADDRESS]</div>
-  <div style="font-size:0.88em;color:#475569;">Ngày: [DD/MM/YY]</div>
-</div>
-<hr>
-<div style="font-size:0.95em;margin-bottom:4px;">
-  <b>KH:</b> [NAME_CUS]
-</div>
-<div>[TABLE_BUY]</div>
-<hr>
-<div style="text-align:right;font-size:0.95em;">
-  <div>VAT: [VAT]</div>
-  <div style="font-size:1.15em;font-weight:700;margin-top:3px;">TỔNG: [AMOUNT]</div>
-</div>
-<hr>
-<div style="text-align:center;font-size:0.88em;color:#475569;">[FOOTER]</div>`;
+  --bg-app: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --bg-sidebar: #0f172a;
+  --bg-sidebar-hover: #1e293b;
 
-  function getDefaultSettings() {
-    return {
-      storeName: "SmartPOS Minimart",
-      address: "123 Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh",
-      phone: "0909 123 456",
-      currency: "VNĐ",
-      primaryColor: "#2563eb",
-      units: ["cái", "hộp", "thùng", "ly", "chai", "gói"],
-      vatRate: 8,
-      footerText: "Cảm ơn quý khách đã mua hàng! Hẹn gặp lại.",
-      printTemplate: DEFAULT_PRINT_TEMPLATE,
-      printFontSize: 15,
-      printPaperWidth: "80mm",
-      printCustomWidthMm: 80,
-      bankName: "VCB - Vietcombank",
-      bankAccount: "0071001234567",
-      bankOwner: "SMARTPOS MINIMART"
-    };
+  --border-color: #e2e8f0;
+  --border-strong: #cbd5e1;
+
+  --text-main: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --text-sidebar: #cbd5e1;
+  --text-sidebar-active: #ffffff;
+
+  --success-bg: #ecfdf5;
+  --success-text: #047857;
+  --success-border: #a7f3d0;
+
+  --warning-bg: #fffbeb;
+  --warning-text: #b45309;
+  --warning-border: #fde68a;
+
+  --danger-bg: #fef2f2;
+  --danger-text: #b91c1c;
+  --danger-border: #fecaca;
+  --danger-solid: #dc2626;
+  --danger-solid-hover: #b91c1c;
+
+  --info-bg: #eff6ff;
+  --info-text: #1d4ed8;
+  --info-border: #bfdbfe;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  --sidebar-width: 248px;
+  --header-height: 64px;
+  --transition: 0.18s ease;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  height: 100%;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-main);
+  background-color: var(--bg-app);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: none;
+  background: none;
+}
+
+a {
+  color: var(--primary-color);
+  text-decoration: none;
+}
+
+/* Utility Classes */
+.hidden { display: none !important; }
+.flex { display: flex; }
+.flex-col { flex-direction: column; }
+.items-center { align-items: center; }
+.items-start { align-items: flex-start; }
+.justify-between { justify-content: space-between; }
+.justify-center { justify-content: center; }
+.justify-end { justify-content: flex-end; }
+.flex-wrap { flex-wrap: wrap; }
+.flex-1 { flex: 1; min-width: 0; }
+.gap-1 { gap: 4px; }
+.gap-2 { gap: 8px; }
+.gap-3 { gap: 12px; }
+.gap-4 { gap: 16px; }
+.gap-5 { gap: 20px; }
+.gap-6 { gap: 24px; }
+.w-full { width: 100%; }
+.text-right { text-align: right; }
+.text-center { text-align: center; }
+.text-muted { color: var(--text-muted); }
+.text-secondary { color: var(--text-secondary); }
+.text-sm { font-size: 12.5px; }
+.text-xs { font-size: 11.5px; }
+.font-medium { font-weight: 500; }
+.font-semibold { font-weight: 600; }
+.font-bold { font-weight: 700; }
+.mt-1 { margin-top: 4px; }
+.mt-2 { margin-top: 8px; }
+.mt-3 { margin-top: 12px; }
+.mt-4 { margin-top: 16px; }
+.mb-2 { margin-bottom: 8px; }
+.mb-3 { margin-bottom: 12px; }
+.mb-4 { margin-bottom: 16px; }
+.truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Icons */
+[data-lucide], .icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+.icon-sm { width: 15px; height: 15px; }
+.icon-lg { width: 22px; height: 22px; }
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 15px;
+  border-radius: var(--radius-md);
+  font-weight: 500;
+  font-size: 13.5px;
+  line-height: 1.2;
+  border: 1px solid transparent;
+  transition: background-color var(--transition), border-color var(--transition), color var(--transition), transform 0.1s ease;
+  white-space: nowrap;
+}
+.btn:active { transform: scale(0.98); }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.btn-primary {
+  background-color: var(--primary-color);
+  color: var(--primary-text);
+}
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--primary-hover);
+}
+
+.btn-secondary {
+  background-color: var(--bg-surface);
+  border-color: var(--border-strong);
+  color: var(--text-main);
+}
+.btn-secondary:hover:not(:disabled) {
+  background-color: var(--bg-subtle);
+}
+
+.btn-subtle {
+  background-color: var(--bg-subtle);
+  color: var(--text-main);
+}
+.btn-subtle:hover:not(:disabled) {
+  background-color: var(--border-color);
+}
+
+.btn-danger {
+  background-color: var(--danger-solid);
+  color: #ffffff;
+}
+.btn-danger:hover:not(:disabled) {
+  background-color: var(--danger-solid-hover);
+}
+
+.btn-ghost {
+  background-color: transparent;
+  color: var(--text-secondary);
+  padding: 7px 10px;
+}
+.btn-ghost:hover:not(:disabled) {
+  background-color: var(--bg-subtle);
+  color: var(--text-main);
+}
+
+.btn-icon {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: var(--radius-md);
+  background-color: transparent;
+  color: var(--text-secondary);
+  border: 1px solid transparent;
+}
+.btn-icon:hover {
+  background-color: var(--bg-subtle);
+  color: var(--text-main);
+}
+.btn-icon.bordered {
+  border-color: var(--border-color);
+  background-color: var(--bg-surface);
+}
+.btn-sm { padding: 6px 11px; font-size: 12.5px; }
+.btn-lg { padding: 12px 20px; font-size: 14.5px; }
+
+/* Inputs & Form Groups */
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.form-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.form-control {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  color: var(--text-main);
+  transition: border-color var(--transition), box-shadow var(--transition);
+  outline: none;
+}
+.form-control:focus {
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+textarea.form-control {
+  resize: vertical;
+  min-height: 76px;
+}
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.form-row-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/* Badges & Alerts */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.badge-primary { background-color: var(--primary-soft); color: var(--primary-color); }
+.badge-success { background-color: var(--success-bg); color: var(--success-text); }
+.badge-warning { background-color: var(--warning-bg); color: var(--warning-text); }
+.badge-danger { background-color: var(--danger-bg); color: var(--danger-text); }
+.badge-neutral { background-color: var(--bg-subtle); color: var(--text-secondary); }
+
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.alert-warning {
+  background-color: var(--warning-bg);
+  color: var(--warning-text);
+  border-color: var(--warning-border);
+}
+.alert-info {
+  background-color: var(--info-bg);
+  color: var(--info-text);
+  border-color: var(--info-border);
+}
+.alert-success {
+  background-color: var(--success-bg);
+  color: var(--success-text);
+  border-color: var(--success-border);
+}
+.alert-danger {
+  background-color: var(--danger-bg);
+  color: var(--danger-text);
+  border-color: var(--danger-border);
+}
+
+/* Cards */
+.card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+}
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.card-title {
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+/* Tables */
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  min-width: 600px;
+}
+thead th {
+  background-color: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-weight: 600;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--border-color);
+  white-space: nowrap;
+}
+tbody td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-color);
+  vertical-align: middle;
+}
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover { background-color: #f8fafc; }
+
+/* View Transitions */
+@keyframes fadeInView {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.view-animate {
+  animation: fadeInView 0.2s ease forwards;
+}
+
+/* ========================
+   1. ONBOARDING WIZARD
+   ======================== */
+.onboarding-shell {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background-color: var(--bg-app);
+}
+.onboarding-card {
+  width: 100%;
+  max-width: 720px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.onboarding-header {
+  padding: 24px 28px;
+  border-bottom: 1px solid var(--border-color);
+  background-color: var(--bg-surface);
+}
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 16px;
+}
+.step-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-weight: 500;
+  font-size: 13px;
+}
+.step-item.active {
+  color: var(--primary-color);
+  font-weight: 600;
+}
+.step-item.done {
+  color: var(--success-text);
+}
+.step-circle {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  background-color: var(--bg-surface);
+}
+.step-item.active .step-circle {
+  background-color: var(--primary-color);
+  border-color: var(--primary-color);
+  color: #ffffff;
+}
+.step-item.done .step-circle {
+  background-color: var(--success-bg);
+  border-color: var(--success-text);
+  color: var(--success-text);
+}
+.step-divider {
+  height: 1px;
+  flex: 1;
+  background-color: var(--border-color);
+}
+.onboarding-body {
+  padding: 24px 28px;
+}
+.onboarding-footer {
+  padding: 16px 28px;
+  border-top: 1px solid var(--border-color);
+  background-color: var(--bg-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.storage-option-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.storage-option {
+  border: 1.5px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 16px 14px;
+  text-align: left;
+  background-color: var(--bg-surface);
+  transition: border-color var(--transition), background-color var(--transition);
+}
+.storage-option:hover {
+  border-color: var(--border-strong);
+  background-color: var(--bg-app);
+}
+.storage-option.selected {
+  border-color: var(--primary-color);
+  background-color: var(--primary-soft);
+}
+.storage-option .opt-title {
+  font-weight: 600;
+  margin-top: 10px;
+  color: var(--text-main);
+}
+.storage-option .opt-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+.palette-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.swatch {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.swatch:hover { transform: scale(1.08); }
+.swatch.active {
+  border-color: var(--text-main);
+  outline: 2px solid var(--bg-surface);
+  outline-offset: -4px;
+}
+.color-picker-input {
+  width: 38px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+}
+
+/* ========================
+   2. LOGIN PAGE (SPLIT SCREEN)
+   ======================== */
+.login-shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  background-color: var(--bg-surface);
+}
+.login-left {
+  background-color: var(--bg-sidebar);
+  color: #f8fafc;
+  padding: 48px 56px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.brand-mark {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-md);
+  background-color: var(--primary-color);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.login-hero h1 {
+  font-size: 32px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  margin-bottom: 14px;
+  max-width: 440px;
+}
+.login-hero p {
+  color: #94a3b8;
+  font-size: 15px;
+  max-width: 440px;
+  margin-bottom: 28px;
+}
+.login-features {
+  display: grid;
+  gap: 12px;
+  max-width: 440px;
+}
+.login-feature-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #e2e8f0;
+  font-size: 13.5px;
+}
+.login-feature-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background-color: #1e293b;
+  color: #f8fafc;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.login-right {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 32px;
+  background-color: var(--bg-app);
+}
+.login-form-box {
+  width: 100%;
+  max-width: 390px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 32px;
+}
+.demo-cred-box {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* ========================
+   3. APP SHELL (SIDEBAR + HEADER)
+   ======================== */
+.app-shell {
+  display: flex;
+  min-height: 100vh;
+}
+.sidebar {
+  width: var(--sidebar-width);
+  background-color: var(--bg-sidebar);
+  color: var(--text-sidebar);
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  z-index: 40;
+  transition: transform 0.22s ease;
+}
+.sidebar-header {
+  height: var(--header-height);
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #1e293b;
+}
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 16px;
+  min-width: 0;
+}
+.sidebar-nav {
+  flex: 1;
+  padding: 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+}
+.nav-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 13px;
+  border-radius: var(--radius-md);
+  color: var(--text-sidebar);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  transition: background-color var(--transition), color var(--transition);
+}
+.nav-item:hover {
+  background-color: var(--bg-sidebar-hover);
+  color: #ffffff;
+}
+.nav-item.active {
+  background-color: var(--primary-color);
+  color: var(--text-sidebar-active);
+}
+.sidebar-footer {
+  padding: 14px 16px;
+  border-top: 1px solid #1e293b;
+  font-size: 12px;
+  color: #94a3b8;
+}
+.sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.45);
+  z-index: 35;
+}
+
+.main-area {
+  flex: 1;
+  margin-left: var(--sidebar-width);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.top-header {
+  height: var(--header-height);
+  background-color: var(--bg-surface);
+  border-bottom: 1px solid var(--border-color);
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+.header-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-main);
+  letter-spacing: -0.015em;
+}
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mobile-menu-btn {
+  display: none;
+}
+
+.page-content {
+  flex: 1;
+  padding: 20px 24px;
+  max-width: 1480px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* ========================
+   4. POS MODULE
+   ======================== */
+.pos-layout {
+  display: grid;
+  grid-template-columns: 1fr 410px;
+  gap: 20px;
+  align-items: start;
+}
+.pos-catalog {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+}
+.pos-search-bar {
+  display: grid;
+  grid-template-columns: 1fr 220px;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.input-with-icon {
+  position: relative;
+}
+.input-with-icon .input-icon {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.input-with-icon .form-control {
+  padding-left: 36px;
+}
+.cat-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.cat-pill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 500;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
+  transition: background-color var(--transition), color var(--transition), border-color var(--transition);
+}
+.cat-pill:hover { background-color: var(--bg-subtle); }
+.cat-pill.active {
+  background-color: var(--primary-color);
+  border-color: var(--primary-color);
+  color: #ffffff;
+}
+.pos-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 12px;
+  max-height: calc(100vh - 250px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.pos-product-card {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 13px;
+  background-color: var(--bg-surface);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color var(--transition), background-color var(--transition), transform 0.12s ease;
+}
+.pos-product-card:hover {
+  border-color: var(--primary-color);
+  background-color: var(--primary-soft);
+  transform: translateY(-1px);
+}
+.pos-product-id {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background-color: var(--bg-subtle);
+  padding: 2px 6px;
+  border-radius: 4px;
+  display: inline-block;
+  width: fit-content;
+}
+.pos-product-name {
+  font-weight: 600;
+  font-size: 13.5px;
+  color: var(--text-main);
+  line-height: 1.35;
+}
+.pos-product-price {
+  font-weight: 700;
+  color: var(--primary-color);
+  font-size: 14px;
+}
+.pos-product-units {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.pos-cart {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: calc(var(--header-height) + 16px);
+  max-height: calc(100vh - var(--header-height) - 36px);
+}
+.pos-cart-header {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.pos-cart-items {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 150px;
+}
+.cart-item {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  background-color: var(--bg-app);
+}
+.cart-qty-ctrl {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface);
+  overflow: hidden;
+}
+.cart-qty-ctrl button {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-main);
+}
+.cart-qty-ctrl button:hover { background-color: var(--bg-subtle); }
+.cart-qty-ctrl span {
+  min-width: 28px;
+  text-align: center;
+  font-weight: 600;
+  font-size: 13px;
+}
+.pos-cart-controls {
+  padding: 12px 14px;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pos-summary {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border-color);
+  background-color: var(--bg-subtle);
+  border-bottom-left-radius: var(--radius-lg);
+  border-bottom-right-radius: var(--radius-lg);
+}
+.summary-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin-bottom: 5px;
+}
+.summary-row.total {
+  font-size: 16.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-strong);
+  margin-bottom: 12px;
+}
+.pay-method-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.pay-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  font-weight: 500;
+  font-size: 12.5px;
+}
+.pay-tab.active {
+  border-color: var(--primary-color);
+  background-color: var(--primary-soft);
+  color: var(--primary-color);
+  font-weight: 600;
+}
+
+/* ========================
+   5. TOOLBAR & KPI CARDS
+   ======================== */
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.kpi-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+}
+.kpi-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.kpi-value {
+  font-size: 23px;
+  font-weight: 700;
+  color: var(--text-main);
+  letter-spacing: -0.02em;
+}
+.kpi-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 4px;
+}
+
+.charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.chart-box {
+  position: relative;
+  height: 270px;
+  width: 100%;
+}
+
+/* Discount Grid */
+.discount-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 16px;
+}
+.discount-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Unit rows inside product modal */
+.unit-price-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+/* Settings layout & Template Editor */
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.template-editor-wrap {
+  display: grid;
+  grid-template-columns: 1fr 250px;
+  gap: 16px;
+  margin-top: 12px;
+}
+.editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-strong);
+  border-bottom: none;
+  border-top-left-radius: var(--radius-md);
+  border-top-right-radius: var(--radius-md);
+}
+.editor-toolbar button {
+  padding: 5px 8px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.editor-toolbar button:hover {
+  background-color: var(--border-color);
+  color: var(--text-main);
+}
+.editor-inline-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background-color: var(--bg-app);
+  border: 1px solid var(--border-strong);
+  border-bottom: none;
+  font-size: 12.5px;
+}
+.font-stepper {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface);
+  overflow: hidden;
+}
+.font-stepper button {
+  padding: 4px 8px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+.font-stepper button:hover {
+  background-color: var(--bg-subtle);
+}
+.font-stepper input {
+  width: 44px;
+  text-align: center;
+  border: none;
+  border-left: 1px solid var(--border-color);
+  border-right: 1px solid var(--border-color);
+  padding: 4px 2px;
+  font-weight: 600;
+  outline: none;
+}
+.editor-canvas {
+  min-height: 290px;
+  padding: 14px 12px;
+  border: 1px solid var(--border-strong);
+  border-bottom-left-radius: var(--radius-md);
+  border-bottom-right-radius: var(--radius-md);
+  background-color: #ffffff;
+  outline: none;
+  overflow-y: auto;
+  font-size: var(--receipt-font-size, 15px);
+  line-height: 1.4;
+}
+.editor-canvas:focus {
+  border-color: var(--primary-color);
+}
+.placeholder-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.placeholder-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-app);
+  font-size: 12px;
+  text-align: left;
+  transition: border-color var(--transition), background-color var(--transition);
+}
+.placeholder-chip:hover {
+  border-color: var(--primary-color);
+  background-color: var(--primary-soft);
+}
+.placeholder-chip code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 700;
+  color: var(--primary-color);
+}
+
+/* ========================
+   6. PRINT PREVIEW (HIDDEN FROM SIDEBAR)
+   ======================== */
+.print-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.receipt-stage {
+  background-color: #e2e8f0;
+  padding: 28px 16px;
+  border-radius: var(--radius-lg);
+  display: flex;
+  justify-content: center;
+}
+.receipt-paper {
+  width: var(--receipt-width, 80mm);
+  max-width: 100%;
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  padding: 14px 10px;
+  color: #0f172a;
+  font-size: var(--receipt-font-size, 15px);
+  line-height: 1.38;
+  word-break: break-word;
+  transition: width 0.18s ease, font-size 0.15s ease;
+}
+.receipt-paper table {
+  min-width: 0;
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0;
+  font-size: 0.92em;
+  table-layout: auto;
+}
+.receipt-paper table th,
+.receipt-paper table td {
+  border-bottom: 1px dashed #cbd5e1;
+  padding: 5px 3px;
+  text-align: left;
+  vertical-align: top;
+}
+.receipt-paper table th.col-num,
+.receipt-paper table td.col-num {
+  white-space: nowrap;
+  padding-left: 5px;
+}
+.receipt-paper table th {
+  background: transparent;
+  font-size: 0.88em;
+  color: #334155;
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.receipt-paper hr {
+  border: none;
+  border-top: 1px dashed #94a3b8;
+  margin: 10px 0;
+}
+
+/* ========================
+   7. MODALS & TOASTS
+   ======================== */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.5);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  animation: fadeInView 0.16s ease;
+}
+.modal-box {
+  width: 100%;
+  max-width: 560px;
+  max-height: 90vh;
+  background-color: var(--bg-surface);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.modal-box.modal-lg { max-width: 720px; }
+.modal-box.modal-sm { max-width: 420px; }
+.modal-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.modal-title {
+  font-size: 16px;
+  font-weight: 700;
+}
+.modal-body {
+  padding: 20px;
+  overflow-y: auto;
+  flex: 1;
+}
+.modal-footer {
+  padding: 14px 20px;
+  border-top: 1px solid var(--border-color);
+  background-color: var(--bg-subtle);
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.toast-container {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 360px;
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
+  background-color: #0f172a;
+  color: #ffffff;
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid #334155;
+  animation: fadeInView 0.18s ease;
+}
+.toast.toast-success { background-color: #065f46; border-color: #047857; }
+.toast.toast-danger { background-color: #991b1b; border-color: #b91c1c; }
+.toast.toast-warning { background-color: #92400e; border-color: #b45309; }
+
+.empty-state {
+  text-align: center;
+  padding: 36px 16px;
+  color: var(--text-muted);
+}
+.empty-state p { margin-top: 8px; font-size: 13.5px; }
+
+/* Responsive */
+@media (max-width: 1100px) {
+  .pos-layout { grid-template-columns: 1fr; }
+  .pos-cart { position: static; max-height: none; }
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .charts-grid { grid-template-columns: 1fr; }
+  .settings-grid { grid-template-columns: 1fr; }
+  .template-editor-wrap { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 900px) {
+  .login-shell { grid-template-columns: 1fr; }
+  .login-left { padding: 32px 24px; }
+  .storage-option-grid { grid-template-columns: 1fr; }
+  .sidebar { transform: translateX(-100%); }
+  .sidebar.open { transform: translateX(0); }
+  .main-area { margin-left: 0; }
+  .mobile-menu-btn { display: inline-flex; }
+}
+
+@media (max-width: 640px) {
+  .form-row, .form-row-3 { grid-template-columns: 1fr; }
+  .pos-search-bar { grid-template-columns: 1fr; }
+  .kpi-grid { grid-template-columns: 1fr; }
+  .page-content { padding: 14px; }
+  .top-header { padding: 0 14px; }
+}
+
+/* Print Media Query */
+@media print {
+  body { background-color: #ffffff !important; }
+  .sidebar, .top-header, .print-preview-bar, .no-print, .toast-container, .modal-overlay {
+    display: none !important;
   }
-
-  function createMockData(settingsOverride) {
-    const now = new Date();
-    const fmtDate = (daysAgo, hour, minute) => {
-      const d = new Date(now);
-      d.setDate(d.getDate() - daysAgo);
-      d.setHours(hour, minute, 0, 0);
-      return d.toISOString();
-    };
-    const dateOnly = (offsetDays) => {
-      const d = new Date(now);
-      d.setDate(d.getDate() + offsetDays);
-      return d.toISOString().slice(0, 10);
-    };
-
-    const products = [
-      {
-        id: "SP001",
-        name: "Kem đánh răng P/S Bảo Vệ 123",
-        category: "Chăm sóc cá nhân",
-        costPrice: 6500,
-        prices: [
-          { unit: "hộp", price: 10000 },
-          { unit: "thùng", price: 80000 }
-        ]
-      },
-      {
-        id: "SP002",
-        name: "Nước suối Aquafina 500ml",
-        category: "Đồ uống",
-        costPrice: 3500,
-        prices: [
-          { unit: "chai", price: 6000 },
-          { unit: "thùng", price: 125000 }
-        ]
-      },
-      {
-        id: "SP003",
-        name: "Cà phê sữa đá SmartCafe",
-        category: "Đồ uống",
-        costPrice: 11000,
-        prices: [
-          { unit: "ly", price: 25000 }
-        ]
-      },
-      {
-        id: "SP004",
-        name: "Mì gói Hảo Hảo Tôm Chua Cay",
-        category: "Thực phẩm",
-        costPrice: 3200,
-        prices: [
-          { unit: "gói", price: 5000 },
-          { unit: "thùng", price: 135000 }
-        ]
-      },
-      {
-        id: "SP005",
-        name: "Sữa tươi Vinamilk không đường 1L",
-        category: "Thực phẩm",
-        costPrice: 28000,
-        prices: [
-          { unit: "hộp", price: 36000 },
-          { unit: "thùng", price: 410000 }
-        ]
-      },
-      {
-        id: "SP006",
-        name: "Khăn giấy rút Bless You 250 tờ",
-        category: "Gia dụng",
-        costPrice: 14000,
-        prices: [
-          { unit: "gói", price: 22000 },
-          { unit: "thùng", price: 195000 }
-        ]
-      },
-      {
-        id: "SP007",
-        name: "Bánh quy bơ Danisa 454g",
-        category: "Bánh kẹo",
-        costPrice: 92000,
-        prices: [
-          { unit: "hộp", price: 125000 }
-        ]
-      },
-      {
-        id: "SP008",
-        name: "Bàn chải đánh răng Colgate",
-        category: "Chăm sóc cá nhân",
-        costPrice: 9000,
-        prices: [
-          { unit: "cái", price: 16000 },
-          { unit: "hộp", price: 170000 }
-        ]
-      }
-    ];
-
-    const customers = [
-      {
-        id: "KH001",
-        name: "Nguyễn Minh Anh",
-        type: "VIP",
-        phone: "0901 234 567",
-        address: "45 Lê Lợi, Quận 1, TP.HCM",
-        note: "Khách quen mua định kỳ hàng tuần"
-      },
-      {
-        id: "KH002",
-        name: "Trần Văn Hùng",
-        type: "Sỉ",
-        phone: "0912 345 678",
-        address: "18 CMT8, Quận 3, TP.HCM",
-        note: "Chủ tạp hóa, hay lấy nguyên thùng"
-      },
-      {
-        id: "KH003",
-        name: "Lê Thu Thảo",
-        type: "Thường",
-        phone: "0988 765 432",
-        address: "82 Hai Bà Trưng, Quận 1, TP.HCM",
-        note: "Ưu tiên xuất hóa đơn điện tử"
-      },
-      {
-        id: "KH004",
-        name: "Phạm Quốc Bảo",
-        type: "VIP",
-        phone: "0933 111 222",
-        address: "210 Điện Biên Phủ, Bình Thạnh",
-        note: "Thích thanh toán chuyển khoản QR"
-      }
-    ];
-
-    const discounts = [
-      {
-        id: "KM001",
-        name: "Ưu đãi Khách VIP 10%",
-        code: "VIP10",
-        type: "percent",
-        value: 10,
-        targetType: "VIP",
-        startDate: dateOnly(-30),
-        endDate: dateOnly(60),
-        active: true
-      },
-      {
-        id: "KM002",
-        name: "Chiết khấu Khách Sỉ",
-        code: "SI50K",
-        type: "fixed",
-        value: 50000,
-        targetType: "Sỉ",
-        startDate: dateOnly(-15),
-        endDate: dateOnly(90),
-        active: true
-      },
-      {
-        id: "KM003",
-        name: "Giảm giá Khai trương",
-        code: "HELLO15K",
-        type: "fixed",
-        value: 15000,
-        targetType: "Tất cả",
-        startDate: dateOnly(-10),
-        endDate: dateOnly(30),
-        active: true
-      },
-      {
-        id: "KM004",
-        name: "Tri ân Khách Thường 5%",
-        code: "THUONG5",
-        type: "percent",
-        value: 5,
-        targetType: "Thường",
-        startDate: dateOnly(-20),
-        endDate: dateOnly(45),
-        active: true
-      }
-    ];
-
-    const orders = [
-      {
-        id: "HD20261201",
-        createdAt: fmtDate(0, 9, 15),
-        customerId: "KH001",
-        customerName: "Nguyễn Minh Anh",
-        customerType: "VIP",
-        paymentMethod: "QR Code",
-        items: [
-          { productId: "SP001", name: "Kem đánh răng P/S Bảo Vệ 123", unit: "thùng", qty: 1, unitPrice: 80000, costPrice: 6500 },
-          { productId: "SP003", name: "Cà phê sữa đá SmartCafe", unit: "ly", qty: 2, unitPrice: 25000, costPrice: 11000 }
-        ],
-        subtotal: 130000,
-        discountCode: "VIP10",
-        discountAmount: 13000,
-        vatRate: 8,
-        vatAmount: 9360,
-        total: 126360,
-        profit: 130000 - 13000 - (6500 + 22000)
-      },
-      {
-        id: "HD20261202",
-        createdAt: fmtDate(0, 11, 40),
-        customerId: "KH002",
-        customerName: "Trần Văn Hùng",
-        customerType: "Sỉ",
-        paymentMethod: "Tiền mặt",
-        items: [
-          { productId: "SP002", name: "Nước suối Aquafina 500ml", unit: "thùng", qty: 3, unitPrice: 125000, costPrice: 84000 },
-          { productId: "SP004", name: "Mì gói Hảo Hảo Tôm Chua Cay", unit: "thùng", qty: 2, unitPrice: 135000, costPrice: 96000 }
-        ],
-        subtotal: 645000,
-        discountCode: "SI50K",
-        discountAmount: 50000,
-        vatRate: 8,
-        vatAmount: 47600,
-        total: 642600,
-        profit: 645000 - 50000 - (252000 + 192000)
-      },
-      {
-        id: "HD20261203",
-        createdAt: fmtDate(0, 14, 10),
-        customerId: "",
-        customerName: "Khách lẻ",
-        customerType: "Khách lẻ",
-        paymentMethod: "Tiền mặt",
-        items: [
-          { productId: "SP003", name: "Cà phê sữa đá SmartCafe", unit: "ly", qty: 3, unitPrice: 25000, costPrice: 11000 },
-          { productId: "SP006", name: "Khăn giấy rút Bless You 250 tờ", unit: "gói", qty: 2, unitPrice: 22000, costPrice: 14000 }
-        ],
-        subtotal: 119000,
-        discountCode: "",
-        discountAmount: 0,
-        vatRate: 8,
-        vatAmount: 9520,
-        total: 128520,
-        profit: 119000 - (33000 + 28000)
-      },
-      {
-        id: "HD20261204",
-        createdAt: fmtDate(1, 17, 25),
-        customerId: "KH004",
-        customerName: "Phạm Quốc Bảo",
-        customerType: "VIP",
-        paymentMethod: "QR Code",
-        items: [
-          { productId: "SP007", name: "Bánh quy bơ Danisa 454g", unit: "hộp", qty: 2, unitPrice: 125000, costPrice: 92000 },
-          { productId: "SP005", name: "Sữa tươi Vinamilk không đường 1L", unit: "hộp", qty: 3, unitPrice: 36000, costPrice: 28000 }
-        ],
-        subtotal: 358000,
-        discountCode: "VIP10",
-        discountAmount: 35800,
-        vatRate: 8,
-        vatAmount: 25776,
-        total: 347976,
-        profit: 358000 - 35800 - (184000 + 84000)
-      },
-      {
-        id: "HD20261205",
-        createdAt: fmtDate(1, 18, 50),
-        customerId: "KH003",
-        customerName: "Lê Thu Thảo",
-        customerType: "Thường",
-        paymentMethod: "Tiền mặt",
-        items: [
-          { productId: "SP001", name: "Kem đánh răng P/S Bảo Vệ 123", unit: "hộp", qty: 3, unitPrice: 10000, costPrice: 6500 },
-          { productId: "SP008", name: "Bàn chải đánh răng Colgate", unit: "cái", qty: 2, unitPrice: 16000, costPrice: 9000 }
-        ],
-        subtotal: 62000,
-        discountCode: "THUONG5",
-        discountAmount: 3100,
-        vatRate: 8,
-        vatAmount: 4712,
-        total: 63612,
-        profit: 62000 - 3100 - (19500 + 18000)
-      }
-    ];
-
-    return {
-      settings: Object.assign(getDefaultSettings(), settingsOverride || {}),
-      products,
-      customers,
-      discounts,
-      orders,
-      updatedAt: new Date().toISOString()
-    };
+  .main-area { margin-left: 0 !important; }
+  .page-content { padding: 0 !important; max-width: none !important; }
+  .receipt-stage { background: #ffffff !important; padding: 0 !important; }
+  .receipt-paper {
+    border: none !important;
+    width: var(--receipt-width, 80mm) !important;
+    max-width: var(--receipt-width, 80mm) !important;
+    margin: 0 auto !important;
+    padding: 4px 2px !important;
   }
-
-  function safeLocalGet(key) {
-    try {
-      const raw = window.localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : null;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  function safeLocalSet(key, value) {
-    try {
-      window.localStorage.setItem(key, JSON.stringify(value));
-      return true;
-    } catch (e) {
-      return false;
-    }
-  }
-
-  function getConfig() {
-    return safeLocalGet(CONFIG_KEY);
-  }
-
-  function saveConfig(config) {
-    safeLocalSet(CONFIG_KEY, config);
-  }
-
-  // Test GitHub REST API connection
-  async function testGitHub(cfg) {
-    if (!cfg.token || !cfg.repo || !cfg.path) {
-      return { ok: false, message: "Vui lòng nhập đầy đủ Token, Repository (owner/repo) và đường dẫn file JSON." };
-    }
-    const cleanRepo = cfg.repo.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\/$/, "");
-    const branch = (cfg.branch || "main").trim();
-    const url = `https://api.github.com/repos/${cleanRepo}/branches/${encodeURIComponent(branch)}`;
-    try {
-      const res = await fetch(url, {
-        headers: {
-          "Authorization": `Bearer ${cfg.token.trim()}`,
-          "Accept": "application/vnd.github+json"
-        }
-      });
-      if (!res.ok) {
-        return { ok: false, message: `Kết nối GitHub thất bại (HTTP ${res.status}). Kiểm tra lại Token, Repository hoặc Branch.` };
-      }
-      return { ok: true, message: `Kết nối thành công tới ${cleanRepo} (${branch}).` };
-    } catch (err) {
-      return { ok: false, message: "Không thể kết nối GitHub API (kiểm tra mạng hoặc CORS). Bạn vẫn có thể lưu cục bộ tạm thời." };
-    }
-  }
-
-  // Test Supabase REST API connection
-  async function testSupabase(cfg) {
-    if (!cfg.url || !cfg.anonKey) {
-      return { ok: false, message: "Vui lòng nhập đầy đủ Supabase Project URL và Anon Public Key." };
-    }
-    const baseUrl = cfg.url.trim().replace(/\/$/, "");
-    const endpoint = `${baseUrl}/rest/v1/smartpos_store?select=id&limit=1`;
-    try {
-      const res = await fetch(endpoint, {
-        headers: {
-          "apikey": cfg.anonKey.trim(),
-          "Authorization": `Bearer ${cfg.anonKey.trim()}`
-        }
-      });
-      if (res.status === 404) {
-        return { ok: false, message: "Kết nối tới Supabase thành công nhưng chưa có bảng 'smartpos_store'. Hãy tạo bảng key-value hoặc dùng LocalStorage." };
-      }
-      if (!res.ok) {
-        return { ok: false, message: `Xác thực Supabase thất bại (HTTP ${res.status}). Kiểm tra URL và Anon Public Key.` };
-      }
-      return { ok: true, message: "Kết nối Supabase REST API thành công!" };
-    } catch (err) {
-      return { ok: false, message: "Không thể kết nối tới Supabase URL (vui lòng kiểm tra địa chỉ https://... và mạng)." };
-    }
-  }
-
-  // Base64 UTF-8 helpers for GitHub API
-  function encodeBase64Utf8(str) {
-    const bytes = new TextEncoder().encode(str);
-    let bin = "";
-    bytes.forEach((b) => { bin += String.fromCharCode(b); });
-    return btoa(bin);
-  }
-  function decodeBase64Utf8(b64) {
-    const bin = atob(b64.replace(/\s/g, ""));
-    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-    return new TextDecoder().decode(bytes);
-  }
-
-  async function loadFromGitHub(cfg) {
-    const cleanRepo = cfg.repo.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\/$/, "");
-    const branch = (cfg.branch || "main").trim();
-    const path = cfg.path.trim().replace(/^\/+/, "");
-    const url = `https://api.github.com/repos/${cleanRepo}/contents/${path}?ref=${encodeURIComponent(branch)}`;
-    const res = await fetch(url, {
-      headers: {
-        "Authorization": `Bearer ${cfg.token.trim()}`,
-        "Accept": "application/vnd.github+json"
-      }
-    });
-    if (res.status === 404) return null;
-    if (!res.ok) throw new Error(`GitHub GET error ${res.status}`);
-    const json = await res.json();
-    const text = decodeBase64Utf8(json.content || "");
-    return { data: JSON.parse(text), sha: json.sha };
-  }
-
-  async function saveToGitHub(cfg, data) {
-    const cleanRepo = cfg.repo.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\/$/, "");
-    const branch = (cfg.branch || "main").trim();
-    const path = cfg.path.trim().replace(/^\/+/, "");
-    const url = `https://api.github.com/repos/${cleanRepo}/contents/${path}`;
-    let sha = undefined;
-    try {
-      const existing = await loadFromGitHub(cfg);
-      if (existing && existing.sha) sha = existing.sha;
-    } catch (e) {
-      // Ignore if file doesn't exist yet
-    }
-    const body = {
-      message: `SmartPOS sync ${new Date().toISOString()}`,
-      content: encodeBase64Utf8(JSON.stringify(data, null, 2)),
-      branch
-    };
-    if (sha) body.sha = sha;
-    const res = await fetch(url, {
-      method: "PUT",
-      headers: {
-        "Authorization": `Bearer ${cfg.token.trim()}`,
-        "Accept": "application/vnd.github+json",
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify(body)
-    });
-    if (!res.ok) throw new Error(`GitHub PUT error ${res.status}`);
-    return true;
-  }
-
-  async function loadFromSupabase(cfg) {
-    const baseUrl = cfg.url.trim().replace(/\/$/, "");
-    const res = await fetch(`${baseUrl}/rest/v1/smartpos_store?id=eq.main&select=payload`, {
-      headers: {
-        "apikey": cfg.anonKey.trim(),
-        "Authorization": `Bearer ${cfg.anonKey.trim()}`
-      }
-    });
-    if (!res.ok) throw new Error(`Supabase GET error ${res.status}`);
-    const rows = await res.json();
-    if (!rows || !rows.length) return null;
-    return rows[0].payload;
-  }
-
-  async function saveToSupabase(cfg, data) {
-    const baseUrl = cfg.url.trim().replace(/\/$/, "");
-    const res = await fetch(`${baseUrl}/rest/v1/smartpos_store`, {
-      method: "POST",
-      headers: {
-        "apikey": cfg.anonKey.trim(),
-        "Authorization": `Bearer ${cfg.anonKey.trim()}`,
-        "Content-Type": "application/json",
-        "Prefer": "resolution=merge-duplicates"
-      },
-      body: JSON.stringify({ id: "main", payload: data, updated_at: new Date().toISOString() })
-    });
-    if (!res.ok) throw new Error(`Supabase POST error ${res.status}`);
-    return true;
-  }
-
-  async function loadData(settingsFallback) {
-    const cfg = getConfig();
-    let remoteData = null;
-
-    if (cfg && cfg.engine === "github" && cfg.github) {
-      try {
-        const res = await loadFromGitHub(cfg.github);
-        if (res && res.data) remoteData = res.data;
-      } catch (e) {
-        // Fall back to local cache gracefully
-      }
-    } else if (cfg && cfg.engine === "supabase" && cfg.supabase) {
-      try {
-        remoteData = await loadFromSupabase(cfg.supabase);
-      } catch (e) {
-        // Fall back to local cache gracefully
-      }
-    }
-
-    const localData = safeLocalGet(DATA_KEY);
-    const chosen = remoteData || localData || createMockData(settingsFallback);
-
-    // Ensure schema completeness
-    chosen.settings = Object.assign(getDefaultSettings(), chosen.settings || {});
-    if (!Array.isArray(chosen.products)) chosen.products = [];
-    if (!Array.isArray(chosen.customers)) chosen.customers = [];
-    if (!Array.isArray(chosen.discounts)) chosen.discounts = [];
-    if (!Array.isArray(chosen.orders)) chosen.orders = [];
-
-    safeLocalSet(DATA_KEY, chosen);
-    return chosen;
-  }
-
-  async function saveData(data) {
-    data.updatedAt = new Date().toISOString();
-    // Always keep fast local cache
-    safeLocalSet(DATA_KEY, data);
-
-    const cfg = getConfig();
-    if (!cfg || cfg.engine === "local") {
-      return { ok: true, engine: "local" };
-    }
-    if (cfg.engine === "github" && cfg.github) {
-      try {
-        await saveToGitHub(cfg.github, data);
-        return { ok: true, engine: "github" };
-      } catch (e) {
-        return { ok: false, engine: "github", message: "Đã lưu tạm trên trình duyệt (chưa đồng bộ được lên GitHub)." };
-      }
-    }
-    if (cfg.engine === "supabase" && cfg.supabase) {
-      try {
-        await saveToSupabase(cfg.supabase, data);
-        return { ok: true, engine: "supabase" };
-      } catch (e) {
-        return { ok: false, engine: "supabase", message: "Đã lưu tạm trên trình duyệt (chưa đồng bộ được lên Supabase)." };
-      }
-    }
-    return { ok: true, engine: "local" };
-  }
-
-  function normalizeData(raw, settingsFallback) {
-    const obj = raw && typeof raw === "object" ? Object.assign({}, raw) : createMockData(settingsFallback);
-    obj.settings = Object.assign(getDefaultSettings(), settingsFallback || {}, obj.settings || {});
-    if (!Array.isArray(obj.products)) obj.products = [];
-    if (!Array.isArray(obj.customers)) obj.customers = [];
-    if (!Array.isArray(obj.discounts)) obj.discounts = [];
-    if (!Array.isArray(obj.orders)) obj.orders = [];
-    return obj;
-  }
-
-  async function pullFromRemote(overrideCfg) {
-    const cfg = overrideCfg || getConfig();
-    if (!cfg || cfg.engine === "local") {
-      return { ok: false, message: "Hãy chọn GitHub API hoặc Supabase Cloud trước khi tải dữ liệu từ xa." };
-    }
-    if (cfg.engine === "github") {
-      const gh = cfg.github || {};
-      if (!gh.token || !gh.repo || !gh.path) {
-        return { ok: false, message: "Vui lòng nhập đủ Token, Repository và đường dẫn file JSON của GitHub." };
-      }
-      try {
-        const res = await loadFromGitHub(gh);
-        if (!res || !res.data) {
-          return { ok: false, message: `Không tìm thấy file "${gh.path}" trên repository ${gh.repo}.` };
-        }
-        const normalized = normalizeData(res.data);
-        safeLocalSet(DATA_KEY, normalized);
-        return { ok: true, engine: "github", data: normalized, message: `Đã tải dữ liệu từ GitHub (${gh.repo}/${gh.path}).` };
-      } catch (err) {
-        return { ok: false, message: "Không thể tải dữ liệu từ GitHub Repository. Kiểm tra Token, Repo, Branch hoặc kết nối mạng." };
-      }
-    }
-    if (cfg.engine === "supabase") {
-      const sb = cfg.supabase || {};
-      if (!sb.url || !sb.anonKey) {
-        return { ok: false, message: "Vui lòng nhập đủ Supabase Project URL và Anon Public Key." };
-      }
-      try {
-        const remote = await loadFromSupabase(sb);
-        if (!remote) {
-          return { ok: false, message: "Chưa có dữ liệu (id = 'main') trong bảng smartpos_store trên Supabase." };
-        }
-        const normalized = normalizeData(remote);
-        safeLocalSet(DATA_KEY, normalized);
-        return { ok: true, engine: "supabase", data: normalized, message: "Đã tải dữ liệu từ Supabase Cloud thành công!" };
-      } catch (err) {
-        return { ok: false, message: "Không thể tải dữ liệu từ Supabase Cloud. Kiểm tra URL, Anon Key và quyền bảng." };
-      }
-    }
-    return { ok: false, message: "Phương thức lưu trữ không hợp lệ." };
-  }
-
-  function resetAllData(keepConfig) {
-    try {
-      window.localStorage.removeItem(DATA_KEY);
-      if (!keepConfig) window.localStorage.removeItem(CONFIG_KEY);
-    } catch (e) {
-      // ignore
-    }
-  }
-
-  return {
-    DEFAULT_PRINT_TEMPLATE,
-    getDefaultSettings,
-    createMockData,
-    normalizeData,
-    getConfig,
-    saveConfig,
-    testGitHub,
-    testSupabase,
-    pullFromRemote,
-    loadData,
-    saveData,
-    resetAllData
-  };
-})();
+}
