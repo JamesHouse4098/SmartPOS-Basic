@@ -1610,7 +1610,41 @@
       $("set-sb-key").value = cfg.supabase.anonKey || "";
     }
 
+    const fontSize = Math.min(24, Math.max(11, Number(s.printFontSize) || 15));
+    const paperWidth = s.printPaperWidth || "80mm";
+    $("tpl-font-size").value = String(fontSize);
+    $("tpl-paper-size").value = ["58mm", "80mm", "148mm", "210mm", "custom"].includes(paperWidth) ? paperWidth : "custom";
+    $("tpl-custom-width").value = String(Number(s.printCustomWidthMm) || 80);
+    $("tpl-custom-width").classList.toggle("hidden", $("tpl-paper-size").value !== "custom");
+    $("tpl-editor").style.fontSize = `${fontSize}px`;
     $("tpl-editor").innerHTML = s.printTemplate || SmartStorage.DEFAULT_PRINT_TEMPLATE;
+  }
+
+  function getResolvedPaperWidth(s) {
+    const pw = (s && s.printPaperWidth) || "80mm";
+    if (pw === "custom") {
+      const mm = Math.min(300, Math.max(40, Number(s && s.printCustomWidthMm) || 80));
+      return `${mm}mm`;
+    }
+    return ["58mm", "80mm", "148mm", "210mm"].includes(pw) ? pw : "80mm";
+  }
+
+  function getDraftStorageConfigFromSettings() {
+    const engine = $("set-storage-engine").value;
+    return {
+      engine,
+      configuredAt: new Date().toISOString(),
+      github: engine === "github" ? {
+        token: $("set-gh-token").value.trim(),
+        repo: $("set-gh-repo").value.trim(),
+        branch: $("set-gh-branch").value.trim() || "main",
+        path: $("set-gh-path").value.trim()
+      } : null,
+      supabase: engine === "supabase" ? {
+        url: $("set-sb-url").value.trim(),
+        anonKey: $("set-sb-key").value.trim()
+      } : null
+    };
   }
 
   function toggleSettingsStorageFields(engine) {
@@ -1678,26 +1712,62 @@
     });
 
     $("set-save-storage-btn").addEventListener("click", async () => {
-      const engine = $("set-storage-engine").value;
-      const cfg = {
-        engine,
-        configuredAt: new Date().toISOString(),
-        github: engine === "github" ? {
-          token: $("set-gh-token").value.trim(),
-          repo: $("set-gh-repo").value.trim(),
-          branch: $("set-gh-branch").value.trim() || "main",
-          path: $("set-gh-path").value.trim()
-        } : null,
-        supabase: engine === "supabase" ? {
-          url: $("set-sb-url").value.trim(),
-          anonKey: $("set-sb-key").value.trim()
-        } : null
-      };
+      const cfg = getDraftStorageConfigFromSettings();
       SmartStorage.saveConfig(cfg);
       await persist();
       syncBrandUI();
-      $("set-engine-label").textContent = engineDisplayName(engine);
+      $("set-engine-label").textContent = engineDisplayName(cfg.engine);
       showToast("Đã cập nhật cấu hình lưu trữ!", "success");
+    });
+
+    $("set-pull-remote-btn").addEventListener("click", async () => {
+      const cfg = getDraftStorageConfigFromSettings();
+      const st = $("set-storage-status");
+      if (cfg.engine === "local") {
+        showToast("Hãy chọn GitHub API hoặc Supabase Cloud để tải dữ liệu từ xa.", "warning");
+        return;
+      }
+      st.textContent = "Đang tải dữ liệu từ " + engineDisplayName(cfg.engine) + "...";
+      st.style.color = "var(--text-muted)";
+      const res = await SmartStorage.pullFromRemote(cfg);
+      st.textContent = res.message;
+      st.style.color = res.ok ? "var(--success-text)" : "var(--danger-text)";
+      if (!res.ok) {
+        showToast(res.message, "danger");
+        return;
+      }
+      SmartStorage.saveConfig(cfg);
+      appState.data = res.data;
+      syncBrandUI();
+      renderSettings();
+      showToast(res.message, "success");
+    });
+
+    $("set-import-json-input").addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || "{}"));
+          if (!parsed || typeof parsed !== "object" || (!Array.isArray(parsed.products) && !Array.isArray(parsed.orders) && !parsed.settings)) {
+            showToast("File JSON không đúng định dạng dữ liệu của SmartPOS.", "danger");
+            return;
+          }
+          const summary = `${(parsed.products || []).length} sản phẩm, ${(parsed.customers || []).length} khách hàng, ${(parsed.orders || []).length} đơn hàng`;
+          confirmModal(`Nhập dữ liệu từ "${file.name}" (${summary})? Dữ liệu hiện tại sẽ được thay thế.`, async () => {
+            appState.data = SmartStorage.normalizeData(parsed);
+            await persist();
+            syncBrandUI();
+            renderSettings();
+            showToast(`Đã nhập dữ liệu thành công (${summary})!`, "success");
+          }, "Nhập dữ liệu");
+        } catch (err) {
+          showToast("Không đọc được file JSON. Hãy kiểm tra cú pháp tệp.", "danger");
+        }
+      };
+      reader.readAsText(file, "UTF-8");
     });
 
     $("set-backup-json-btn").addEventListener("click", () => {
@@ -1743,16 +1813,47 @@
       });
     });
 
+    // Font size & paper width controls inside Print Template Editor
+    const applyTplFontSize = (val) => {
+      const clamped = Math.min(24, Math.max(11, Number(val) || 15));
+      appState.data.settings.printFontSize = clamped;
+      $("tpl-font-size").value = String(clamped);
+      $("tpl-editor").style.fontSize = `${clamped}px`;
+    };
+    $("tpl-font-dec").addEventListener("click", () => applyTplFontSize(Number($("tpl-font-size").value) - 1));
+    $("tpl-font-inc").addEventListener("click", () => applyTplFontSize(Number($("tpl-font-size").value) + 1));
+    $("tpl-font-size").addEventListener("input", (e) => applyTplFontSize(e.target.value));
+
+    $("tpl-paper-size").addEventListener("change", (e) => {
+      const val = e.target.value;
+      appState.data.settings.printPaperWidth = val;
+      $("tpl-custom-width").classList.toggle("hidden", val !== "custom");
+    });
+    $("tpl-custom-width").addEventListener("input", (e) => {
+      appState.data.settings.printCustomWidthMm = Math.min(300, Math.max(40, Number(e.target.value) || 80));
+    });
+
+    const saveTplState = () => {
+      appState.data.settings.printTemplate = $("tpl-editor").innerHTML;
+      appState.data.settings.printFontSize = Math.min(24, Math.max(11, Number($("tpl-font-size").value) || 15));
+      appState.data.settings.printPaperWidth = $("tpl-paper-size").value;
+      appState.data.settings.printCustomWidthMm = Math.min(300, Math.max(40, Number($("tpl-custom-width").value) || 80));
+    };
+
     $("tpl-reset-btn").addEventListener("click", () => {
       $("tpl-editor").innerHTML = SmartStorage.DEFAULT_PRINT_TEMPLATE;
+      applyTplFontSize(15);
+      $("tpl-paper-size").value = "80mm";
+      $("tpl-custom-width").classList.add("hidden");
+      appState.data.settings.printPaperWidth = "80mm";
     });
     $("tpl-save-btn").addEventListener("click", async () => {
-      appState.data.settings.printTemplate = $("tpl-editor").innerHTML;
+      saveTplState();
       await persist();
-      showToast("Đã lưu mẫu in hóa đơn!", "success");
+      showToast("Đã lưu mẫu in, cỡ chữ và khổ giấy!", "success");
     });
     $("tpl-preview-btn").addEventListener("click", () => {
-      appState.data.settings.printTemplate = $("tpl-editor").innerHTML;
+      saveTplState();
       appState.printOrder = appState.data.orders[0] || null;
       switchTab("print-preview");
     });
@@ -1773,12 +1874,33 @@
       total: 21600
     };
 
+    const fontSize = Math.min(24, Math.max(11, Number(s.printFontSize) || 15));
+    const widthCss = getResolvedPaperWidth(s);
+    const receiptEl = $("print-receipt-content");
+    receiptEl.style.setProperty("--receipt-font-size", `${fontSize}px`);
+    receiptEl.style.setProperty("--receipt-width", widthCss);
+
+    $("print-font-label").textContent = `${fontSize}px`;
+    const paperSel = $("print-paper-size");
+    if (["58mm", "80mm", "148mm", "210mm"].includes(s.printPaperWidth || "80mm")) {
+      paperSel.value = s.printPaperWidth || "80mm";
+    }
+
+    // Dynamic @page size for accurate POS thermal printing
+    let pageStyle = $("dynamic-print-page-style");
+    if (!pageStyle) {
+      pageStyle = document.createElement("style");
+      pageStyle.id = "dynamic-print-page-style";
+      document.head.appendChild(pageStyle);
+    }
+    pageStyle.textContent = `@media print { @page { size: ${widthCss} auto; margin: 2mm; } }`;
+
     const tableRows = (order.items || []).map((it) => `
       <tr>
-        <td>${esc(it.name)}<div style="font-size:11px;color:#64748b;">${esc(it.unit)}</div></td>
-        <td style="text-align:center;">${it.qty}</td>
-        <td style="text-align:right;">${formatMoney(it.unitPrice)}</td>
-        <td style="text-align:right;font-weight:600;">${formatMoney(it.qty * it.unitPrice)}</td>
+        <td>${esc(it.name)} <span style="font-size:0.82em;color:#64748b;white-space:nowrap;">(${esc(it.unit)})</span></td>
+        <td class="col-num" style="text-align:center;">${it.qty}</td>
+        <td class="col-num" style="text-align:right;">${formatMoney(it.unitPrice)}</td>
+        <td class="col-num" style="text-align:right;font-weight:600;">${formatMoney(it.qty * it.unitPrice)}</td>
       </tr>
     `).join("");
 
@@ -1786,10 +1908,10 @@
       <table>
         <thead>
           <tr>
-            <th>Món hàng</th>
-            <th style="text-align:center;">SL</th>
-            <th style="text-align:right;">Đơn giá</th>
-            <th style="text-align:right;">Thành tiền</th>
+            <th>Món</th>
+            <th class="col-num" style="text-align:center;">SL</th>
+            <th class="col-num" style="text-align:right;">Giá</th>
+            <th class="col-num" style="text-align:right;">Tổng</th>
           </tr>
         </thead>
         <tbody>${tableRows}</tbody>
@@ -1807,12 +1929,27 @@
       .replaceAll("[AMOUNT]", formatMoney(order.total || 0))
       .replaceAll("[FOOTER]", esc(s.footerText || "Cảm ơn quý khách!"));
 
-    $("print-receipt-content").innerHTML = html;
+    receiptEl.innerHTML = html;
   }
 
   function initPrintPreview() {
     $("print-back-btn").addEventListener("click", () => {
       switchTab(appState.prevTab && appState.prevTab !== "print-preview" ? appState.prevTab : "pos");
+    });
+    $("print-paper-size").addEventListener("change", async (e) => {
+      appState.data.settings.printPaperWidth = e.target.value;
+      await persist();
+      renderPrintPreview();
+    });
+    $("print-font-dec").addEventListener("click", async () => {
+      appState.data.settings.printFontSize = Math.max(11, (Number(appState.data.settings.printFontSize) || 15) - 1);
+      await persist();
+      renderPrintPreview();
+    });
+    $("print-font-inc").addEventListener("click", async () => {
+      appState.data.settings.printFontSize = Math.min(24, (Number(appState.data.settings.printFontSize) || 15) + 1);
+      await persist();
+      renderPrintPreview();
     });
     $("print-edit-tpl-btn").addEventListener("click", () => switchTab("settings"));
     $("print-now-btn").addEventListener("click", () => window.print());
