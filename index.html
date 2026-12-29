@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartPOS – Basic | Quản lý bán hàng tối giản</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- ========================
+       1. FIRST-TIME SETUP / ONBOARDING WIZARD
+       ======================== -->
+  <div id="view-onboarding" class="onboarding-shell hidden">
+    <div class="onboarding-card view-animate">
+      <div class="onboarding-header">
+        <div class="flex items-center gap-3">
+          <div class="brand-mark">
+            <i data-lucide="store"></i>
+          </div>
+          <div>
+            <h1 style="font-size:19px;font-weight:700;letter-spacing:-0.015em;">Thiết lập lần đầu — SmartPOS Basic</h1>
+            <p class="text-sm text-muted">Hoàn tất 2 bước ngắn để bắt đầu sử dụng phần mềm bán hàng.</p>
+          </div>
+        </div>
+
+        <div class="stepper">
+          <div class="step-item active" id="ob-step-ind-1">
+            <span class="step-circle">1</span>
+            <span>Lưu trữ dữ liệu</span>
+          </div>
+          <div class="step-divider"></div>
+          <div class="step-item" id="ob-step-ind-2">
+            <span class="step-circle">2</span>
+            <span>Cửa hàng &amp; Giao diện</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 1: Storage Engine -->
+      <div class="onboarding-body" id="ob-step-1">
+        <div class="form-label mb-2">Chọn phương thức lưu trữ dữ liệu</div>
+        <div class="storage-option-grid">
+          <button type="button" class="storage-option selected" data-engine="local" id="ob-opt-local">
+            <i data-lucide="hard-drive" class="icon-lg"></i>
+            <div class="opt-title">LocalStorage</div>
+            <div class="opt-desc">Lưu cục bộ trên trình duyệt này, chạy ngay tức thì.</div>
+          </button>
+          <button type="button" class="storage-option" data-engine="github" id="ob-opt-github">
+            <i data-lucide="github" class="icon-lg"></i>
+            <div class="opt-title">GitHub Repo</div>
+            <div class="opt-desc">Đồng bộ dữ liệu dạng file JSON qua GitHub API.</div>
+          </button>
+          <button type="button" class="storage-option" data-engine="supabase" id="ob-opt-supabase">
+            <i data-lucide="database" class="icon-lg"></i>
+            <div class="opt-title">Supabase Cloud</div>
+            <div class="opt-desc">Lưu trữ đám mây PostgreSQL qua Supabase REST API.</div>
+          </button>
+        </div>
+
+        <!-- LocalStorage Warning -->
+        <div id="ob-panel-local">
+          <div class="alert alert-warning">
+            <i data-lucide="alert-triangle"></i>
+            <div>
+              <strong>Lưu ý:</strong> Dữ liệu chỉ lưu trên trình duyệt này. Nếu bạn đổi máy, xóa dữ liệu trình duyệt hoặc chế độ ẩn danh, toàn bộ dữ liệu sẽ bị mất sạch!
+            </div>
+          </div>
+        </div>
+
+        <!-- GitHub Config -->
+        <div id="ob-panel-github" class="hidden">
+          <div class="alert alert-info mb-3">
+            <i data-lucide="info"></i>
+            <div>
+              Tạo <b>Fine-grained Token</b> hoặc <b>Classic Token</b> (quyền <code>repo</code>) tại GitHub Settings &rarr; Developer settings. Nhập đúng tên repository dạng <code>username/repo</code>.
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="ob-gh-token">Personal Access Token *</label>
+              <input type="password" id="ob-gh-token" class="form-control" placeholder="ghp_xxxxxxxxxxxx">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="ob-gh-repo">Repository (owner/repo) *</label>
+              <input type="text" id="ob-gh-repo" class="form-control" placeholder="tenban/smartpos-data">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="ob-gh-branch">Branch</label>
+              <input type="text" id="ob-gh-branch" class="form-control" value="main">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="ob-gh-path">Đường dẫn file JSON *</label>
+              <input type="text" id="ob-gh-path" class="form-control" value="data/smartpos.json">
+            </div>
+          </div>
+          <div class="flex items-center gap-3">
+            <button type="button" class="btn btn-secondary btn-sm" id="ob-gh-test-btn">
+              <i data-lucide="plug" class="icon-sm"></i>
+              <span>Kiểm tra kết nối GitHub</span>
+            </button>
+            <span id="ob-gh-status" class="text-sm text-muted"></span>
+          </div>
+        </div>
+
+        <!-- Supabase Config -->
+        <div id="ob-panel-supabase" class="hidden">
+          <div class="alert alert-info mb-3">
+            <i data-lucide="info"></i>
+            <div>
+              Trong Supabase SQL Editor, tạo bảng: <code>create table smartpos_store (id text primary key, payload jsonb, updated_at timestamptz);</code>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="ob-sb-url">Supabase Project URL *</label>
+            <input type="url" id="ob-sb-url" class="form-control" placeholder="https://xyzcompany.supabase.co">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="ob-sb-key">Anon Public Key *</label>
+            <input type="password" id="ob-sb-key" class="form-control" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...">
+          </div>
+          <div class="flex items-center gap-3">
+            <button type="button" class="btn btn-secondary btn-sm" id="ob-sb-test-btn">
+              <i data-lucide="plug" class="icon-sm"></i>
+              <span>Kiểm tra kết nối</span>
+            </button>
+            <span id="ob-sb-status" class="text-sm text-muted"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 2: Store & Theme Setup -->
+      <div class="onboarding-body hidden" id="ob-step-2">
+        <div class="form-group">
+          <label class="form-label">Màu sắc chủ đạo (Primary Theme Color)</label>
+          <div class="palette-swatches" id="ob-palette">
+            <button type="button" class="swatch active" data-color="#2563eb" style="background-color:#2563eb;" title="Xanh dương"></button>
+            <button type="button" class="swatch" data-color="#059669" style="background-color:#059669;" title="Xanh ngọc"></button>
+            <button type="button" class="swatch" data-color="#4f46e5" style="background-color:#4f46e5;" title="Indigo"></button>
+            <button type="button" class="swatch" data-color="#0d9488" style="background-color:#0d9488;" title="Teal"></button>
+            <button type="button" class="swatch" data-color="#18181b" style="background-color:#18181b;" title="Đen tối giản"></button>
+            <button type="button" class="swatch" data-color="#e11d48" style="background-color:#e11d48;" title="Đỏ hồng"></button>
+            <button type="button" class="swatch" data-color="#d97706" style="background-color:#d97706;" title="Vàng hổ phách"></button>
+            <input type="color" id="ob-color-picker" class="color-picker-input" value="#2563eb" title="Chọn màu tùy ý">
+            <span class="text-xs text-muted" id="ob-color-hex">#2563eb</span>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="ob-store-name">Tên cửa hàng *</label>
+            <input type="text" id="ob-store-name" class="form-control" value="SmartPOS Minimart">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="ob-store-phone">Số điện thoại liên hệ</label>
+            <input type="text" id="ob-store-phone" class="form-control" value="0909 123 456">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ob-store-address">Địa chỉ cửa hàng</label>
+          <input type="text" id="ob-store-address" class="form-control" value="123 Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="ob-currency">Đơn vị tiền tệ mặc định</label>
+            <select id="ob-currency" class="form-control">
+              <option value="VNĐ">VNĐ (Việt Nam Đồng)</option>
+              <option value="USD">USD (Đô la Mỹ)</option>
+              <option value="EUR">EUR (Euro)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="ob-units">Đơn vị tính thường dùng (cách nhau bằng dấu phẩy)</label>
+            <input type="text" id="ob-units" class="form-control" value="cái, hộp, thùng, ly, chai, gói">
+          </div>
+        </div>
+      </div>
+
+      <div class="onboarding-footer">
+        <button type="button" class="btn btn-secondary hidden" id="ob-prev-btn">
+          <i data-lucide="arrow-left" class="icon-sm"></i>
+          <span>Quay lại</span>
+        </button>
+        <div class="flex-1"></div>
+        <button type="button" class="btn btn-primary" id="ob-next-btn">
+          <span>Tiếp tục</span>
+          <i data-lucide="arrow-right" class="icon-sm"></i>
+        </button>
+        <button type="button" class="btn btn-primary hidden" id="ob-finish-btn">
+          <i data-lucide="check" class="icon-sm"></i>
+          <span>Hoàn tất thiết lập</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================
+       2. LOGIN PAGE (SPLIT SCREEN)
+       ======================== -->
+  <div id="view-login" class="login-shell hidden">
+    <div class="login-left">
+      <div class="login-brand">
+        <div class="brand-mark">
+          <i data-lucide="store"></i>
+        </div>
+        <span>SmartPOS – Basic</span>
+      </div>
+
+      <div class="login-hero">
+        <h1>Quản lý bán hàng phẳng, gọn nhẹ &amp; tức thì.</h1>
+        <p>Tối ưu cho cửa hàng tạp hóa, quán cà phê và bán lẻ nhỏ. Chạy trực tiếp trên trình duyệt, không cần cài đặt máy chủ phức tạp.</p>
+        <div class="login-features">
+          <div class="login-feature-item">
+            <span class="login-feature-icon"><i data-lucide="scan-line" class="icon-sm"></i></span>
+            <span>Bán hàng nhanh bằng ID sản phẩm &amp; đa đơn vị tính</span>
+          </div>
+          <div class="login-feature-item">
+            <span class="login-feature-icon"><i data-lucide="file-spreadsheet" class="icon-sm"></i></span>
+            <span>Import / Export Excel sản phẩm, khách hàng &amp; báo cáo</span>
+          </div>
+          <div class="login-feature-item">
+            <span class="login-feature-icon"><i data-lucide="printer" class="icon-sm"></i></span>
+            <span>Tùy chỉnh mẫu in hóa đơn linh hoạt với biến động</span>
+          </div>
+          <div class="login-feature-item">
+            <span class="login-feature-icon"><i data-lucide="cloud" class="icon-sm"></i></span>
+            <span>Hỗ trợ lưu cục bộ, GitHub JSON hoặc Supabase Cloud</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="text-xs" style="color:#64748b;">
+        SmartPOS – Basic &bull; Thiết kế phẳng tối giản (Flat Minimalist)
+      </div>
+    </div>
+
+    <div class="login-right">
+      <div class="login-form-box view-animate">
+        <h2 style="font-size:21px;font-weight:700;letter-spacing:-0.015em;">Đăng nhập hệ thống</h2>
+        <p class="text-sm text-muted mt-1 mb-4">Nhập thông tin tài khoản để truy cập cửa hàng <b id="login-store-name">SmartPOS Minimart</b>.</p>
+
+        <form id="login-form">
+          <div class="form-group">
+            <label class="form-label" for="login-username">Tên đăng nhập</label>
+            <input type="text" id="login-username" class="form-control" placeholder="admin" required autocomplete="username">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="login-password">Mật khẩu</label>
+            <input type="password" id="login-password" class="form-control" placeholder="••••••" required autocomplete="current-password">
+          </div>
+          <div id="login-error" class="alert alert-danger mb-3 hidden" style="padding:9px 12px;">
+            <i data-lucide="alert-circle" class="icon-sm"></i>
+            <span>Sai tên đăng nhập hoặc mật khẩu.</span>
+          </div>
+          <button type="submit" class="btn btn-primary btn-lg w-full">
+            <i data-lucide="log-in" class="icon-sm"></i>
+            <span>Đăng nhập</span>
+          </button>
+        </form>
+
+        <div class="demo-cred-box">
+          <div class="text-xs">
+            <div class="text-muted">Tài khoản mẫu (Demo):</div>
+            <div class="font-semibold mt-1">admin / 123456</div>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="login-fill-demo">Điền nhanh</button>
+        </div>
+
+        <div class="text-center mt-4">
+          <button type="button" class="btn btn-ghost btn-sm" id="login-open-setup">
+            <i data-lucide="sliders-horizontal" class="icon-sm"></i>
+            <span>Cấu hình lại lưu trữ ban đầu</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================
+       3. MAIN APPLICATION SHELL
+       ======================== -->
+  <div id="view-app" class="app-shell hidden">
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+
+    <!-- Left Sidebar (Print Preview intentionally excluded) -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <div class="sidebar-brand">
+          <div class="brand-mark" style="width:32px;height:32px;">
+            <i data-lucide="store" class="icon-sm"></i>
+          </div>
+          <span class="truncate" id="sidebar-store-name">SmartPOS – Basic</span>
+        </div>
+        <button type="button" class="btn-icon mobile-menu-btn" id="sidebar-close-btn" style="color:#cbd5e1;" aria-label="Đóng menu">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav" id="sidebar-nav">
+        <button type="button" class="nav-item active" data-tab="pos">
+          <i data-lucide="shopping-cart"></i>
+          <span>Bán hàng (POS)</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="products">
+          <i data-lucide="package"></i>
+          <span>Sản phẩm</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="customers">
+          <i data-lucide="users"></i>
+          <span>Khách hàng</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="discounts">
+          <i data-lucide="percent"></i>
+          <span>Giảm giá</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="analytics">
+          <i data-lucide="bar-chart-3"></i>
+          <span>Báo cáo &amp; Thống kê</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="settings">
+          <i data-lucide="settings"></i>
+          <span>Cài đặt</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="flex items-center justify-between">
+          <span>Lưu trữ:</span>
+          <span class="badge badge-primary" id="sidebar-engine-badge">LocalStorage</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-area">
+      <!-- Top Header -->
+      <header class="top-header">
+        <div class="flex items-center gap-3 min-w-0">
+          <button type="button" class="btn-icon bordered mobile-menu-btn" id="sidebar-open-btn" aria-label="Mở menu">
+            <i data-lucide="menu"></i>
+          </button>
+          <h1 class="header-title truncate" id="header-page-title">Bán hàng (POS)</h1>
+        </div>
+
+        <div class="header-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="header-support-btn" title="Hỗ trợ">
+            <i data-lucide="help-circle" class="icon-sm"></i>
+            <span class="hide-xs">Hỗ trợ</span>
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" id="header-quick-settings-btn" title="Cài đặt nhanh">
+            <i data-lucide="sliders" class="icon-sm"></i>
+            <span class="hide-xs">Cài đặt nhanh</span>
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" id="header-logout-btn" title="Đăng xuất">
+            <i data-lucide="log-out" class="icon-sm"></i>
+            <span>Đăng xuất</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Module Views Container (Strictly separated independent views) -->
+      <main class="page-content">
+
+        <!-- MODULE 1: POS -->
+        <section id="tab-pos" class="view-animate">
+          <div class="pos-layout">
+            <!-- Left: Product Catalog -->
+            <div class="pos-catalog">
+              <div class="pos-search-bar">
+                <div class="input-with-icon">
+                  <i data-lucide="search" class="input-icon icon-sm"></i>
+                  <input type="text" id="pos-search-input" class="form-control" placeholder="Tìm tên sản phẩm...">
+                </div>
+                <div class="input-with-icon">
+                  <i data-lucide="scan-barcode" class="input-icon icon-sm"></i>
+                  <input type="text" id="pos-id-input" class="form-control" placeholder="Nhập mã ID (VD: SP001)">
+                </div>
+              </div>
+
+              <div class="cat-pills" id="pos-cat-pills"></div>
+              <div class="pos-grid" id="pos-product-grid"></div>
+            </div>
+
+            <!-- Right: Cart & Checkout -->
+            <div class="pos-cart">
+              <div class="pos-cart-header">
+                <div class="flex items-center gap-2">
+                  <i data-lucide="shopping-bag" class="icon-sm"></i>
+                  <span class="font-semibold">Giỏ hàng hiện tại</span>
+                  <span class="badge badge-primary" id="pos-cart-count">0</span>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" id="pos-clear-cart-btn">
+                  <i data-lucide="trash-2" class="icon-sm"></i>
+                  <span>Xóa</span>
+                </button>
+              </div>
+
+              <div class="pos-cart-items" id="pos-cart-items"></div>
+
+              <div class="pos-cart-controls">
+                <div class="form-group" style="margin-bottom:0;">
+                  <label class="form-label" for="pos-customer-select">Khách hàng</label>
+                  <select id="pos-customer-select" class="form-control"></select>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label class="form-label" for="pos-discount-select">Mã / Chương trình giảm giá</label>
+                  <select id="pos-discount-select" class="form-control"></select>
+                </div>
+                <div id="pos-discount-hint" class="text-xs text-muted hidden"></div>
+              </div>
+
+              <div class="pos-summary">
+                <div class="summary-row">
+                  <span>Tạm tính</span>
+                  <span id="pos-subtotal">0 VNĐ</span>
+                </div>
+                <div class="summary-row">
+                  <span>Giảm giá</span>
+                  <span id="pos-discount-amount" style="color:var(--success-text);">-0 VNĐ</span>
+                </div>
+                <div class="summary-row">
+                  <span id="pos-vat-label">VAT (8%)</span>
+                  <span id="pos-vat-amount">0 VNĐ</span>
+                </div>
+                <div class="summary-row total">
+                  <span>Tổng thanh toán</span>
+                  <span id="pos-total">0 VNĐ</span>
+                </div>
+
+                <div class="pay-method-tabs">
+                  <button type="button" class="pay-tab active" data-method="Tiền mặt" id="pay-tab-cash">
+                    <i data-lucide="banknote" class="icon-sm"></i>
+                    <span>Tiền mặt</span>
+                  </button>
+                  <button type="button" class="pay-tab" data-method="QR Code" id="pay-tab-qr">
+                    <i data-lucide="qr-code" class="icon-sm"></i>
+                    <span>CK / QR Code</span>
+                  </button>
+                </div>
+
+                <div id="pos-cash-box" class="form-row mb-2" style="margin-top:4px;">
+                  <div>
+                    <input type="number" id="pos-cash-given" class="form-control" placeholder="Khách đưa" min="0" style="padding:7px 10px;">
+                  </div>
+                  <div class="flex items-center justify-end text-xs">
+                    <span class="text-muted">Thối lại:&nbsp;</span>
+                    <b id="pos-cash-change">0 VNĐ</b>
+                  </div>
+                </div>
+
+                <div class="flex gap-2 mt-2">
+                  <button type="button" class="btn btn-secondary flex-1" id="pos-checkout-btn">
+                    <i data-lucide="check" class="icon-sm"></i>
+                    <span>Thanh toán</span>
+                  </button>
+                  <button type="button" class="btn btn-primary flex-1" id="pos-checkout-print-btn">
+                    <i data-lucide="printer" class="icon-sm"></i>
+                    <span>TT &amp; In</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- MODULE 2: PRODUCTS -->
+        <section id="tab-products" class="hidden view-animate">
+          <div class="toolbar">
+            <div class="toolbar-group flex-1">
+              <div class="input-with-icon" style="width:280px;max-width:100%;">
+                <i data-lucide="search" class="input-icon icon-sm"></i>
+                <input type="text" id="prod-search-input" class="form-control" placeholder="Tìm mã ID, tên sản phẩm...">
+              </div>
+            </div>
+            <div class="toolbar-group">
+              <button type="button" class="btn btn-secondary btn-sm" id="prod-tpl-btn">
+                <i data-lucide="file-down" class="icon-sm"></i>
+                <span>File Excel mẫu</span>
+              </button>
+              <label class="btn btn-secondary btn-sm" for="prod-import-input" style="cursor:pointer;">
+                <i data-lucide="upload" class="icon-sm"></i>
+                <span>Import Excel</span>
+              </label>
+              <input type="file" id="prod-import-input" accept=".xlsx,.xls,.csv" class="hidden">
+              <button type="button" class="btn btn-secondary btn-sm" id="prod-export-btn">
+                <i data-lucide="download" class="icon-sm"></i>
+                <span>Export Excel</span>
+              </button>
+              <button type="button" class="btn btn-primary btn-sm" id="prod-add-btn">
+                <i data-lucide="plus" class="icon-sm"></i>
+                <span>Thêm sản phẩm</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Mã ID</th>
+                  <th>Tên sản phẩm</th>
+                  <th>Danh mục</th>
+                  <th class="text-right">Giá nhập</th>
+                  <th>Đa đơn vị tính &amp; Mức giá bán</th>
+                  <th class="text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="prod-table-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- MODULE 3: CUSTOMERS -->
+        <section id="tab-customers" class="hidden view-animate">
+          <div class="toolbar">
+            <div class="toolbar-group flex-1">
+              <div class="input-with-icon" style="width:260px;max-width:100%;">
+                <i data-lucide="search" class="input-icon icon-sm"></i>
+                <input type="text" id="cust-search-input" class="form-control" placeholder="Tìm mã, tên, SĐT khách...">
+              </div>
+              <select id="cust-type-filter" class="form-control" style="width:160px;">
+                <option value="">Tất cả loại KH</option>
+                <option value="Thường">Thường</option>
+                <option value="VIP">VIP</option>
+                <option value="Sỉ">Sỉ</option>
+              </select>
+            </div>
+            <div class="toolbar-group">
+              <button type="button" class="btn btn-secondary btn-sm" id="cust-tpl-btn">
+                <i data-lucide="file-down" class="icon-sm"></i>
+                <span>File Excel mẫu</span>
+              </button>
+              <label class="btn btn-secondary btn-sm" for="cust-import-input" style="cursor:pointer;">
+                <i data-lucide="upload" class="icon-sm"></i>
+                <span>Import Excel</span>
+              </label>
+              <input type="file" id="cust-import-input" accept=".xlsx,.xls,.csv" class="hidden">
+              <button type="button" class="btn btn-secondary btn-sm" id="cust-export-btn">
+                <i data-lucide="download" class="icon-sm"></i>
+                <span>Export Excel</span>
+              </button>
+              <button type="button" class="btn btn-primary btn-sm" id="cust-add-btn">
+                <i data-lucide="user-plus" class="icon-sm"></i>
+                <span>Thêm khách hàng</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Mã KH</th>
+                  <th>Tên khách hàng</th>
+                  <th>Loại KH</th>
+                  <th>Số điện thoại</th>
+                  <th>Địa chỉ</th>
+                  <th>Ghi chú</th>
+                  <th class="text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="cust-table-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- MODULE 4: DISCOUNTS -->
+        <section id="tab-discounts" class="hidden view-animate">
+          <div class="toolbar">
+            <div>
+              <h2 style="font-size:15px;font-weight:600;">Chương trình khuyến mãi &amp; Voucher</h2>
+              <p class="text-xs text-muted">Cấu hình mức giảm theo % hoặc số tiền cố định và điều kiện loại khách hàng áp dụng.</p>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="disc-add-btn">
+              <i data-lucide="plus" class="icon-sm"></i>
+              <span>Tạo khuyến mãi</span>
+            </button>
+          </div>
+          <div class="discount-grid" id="disc-grid"></div>
+        </section>
+
+        <!-- MODULE 5: ANALYTICS (EXPORT ONLY - NO IMPORT) -->
+        <section id="tab-analytics" class="hidden view-animate">
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Doanh thu</span><i data-lucide="wallet" class="icon-sm"></i></div>
+              <div class="kpi-value" id="kpi-revenue">0 VNĐ</div>
+              <div class="kpi-sub" id="kpi-revenue-sub">Đã lọc theo bộ lọc</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Lợi nhuận gộp</span><i data-lucide="trending-up" class="icon-sm"></i></div>
+              <div class="kpi-value" id="kpi-profit" style="color:var(--success-text);">0 VNĐ</div>
+              <div class="kpi-sub" id="kpi-profit-margin">Biên lợi nhuận: 0%</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Tổng đơn hàng</span><i data-lucide="receipt" class="icon-sm"></i></div>
+              <div class="kpi-value" id="kpi-orders">0</div>
+              <div class="kpi-sub" id="kpi-aov">TB/đơn: 0 VNĐ</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Bán chạy nhất</span><i data-lucide="award" class="icon-sm"></i></div>
+              <div class="kpi-value" id="kpi-top-product" style="font-size:17px;">—</div>
+              <div class="kpi-sub" id="kpi-peak-hour">Giờ cao điểm: —</div>
+            </div>
+          </div>
+
+          <div class="charts-grid">
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">Mặt hàng bán chạy</span>
+              </div>
+              <div class="chart-box">
+                <canvas id="chart-top-products"></canvas>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">Khung giờ cao điểm</span>
+              </div>
+              <div class="chart-box">
+                <canvas id="chart-peak-hours"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header flex-wrap">
+              <span class="card-title">Lịch sử đơn hàng đã bán</span>
+              <div class="toolbar-group">
+                <button type="button" class="btn btn-secondary btn-sm" id="ana-export-csv-btn">
+                  <i data-lucide="file-text" class="icon-sm"></i>
+                  <span>Export CSV</span>
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="ana-export-xlsx-btn">
+                  <i data-lucide="download" class="icon-sm"></i>
+                  <span>Export Excel</span>
+                </button>
+                <button type="button" class="btn btn-primary btn-sm" id="ana-export-pdf-btn">
+                  <i data-lucide="printer" class="icon-sm"></i>
+                  <span>Xuất PDF / In</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="toolbar">
+              <div class="toolbar-group">
+                <input type="date" id="ana-date-from" class="form-control" style="width:155px;" title="Từ ngày">
+                <span class="text-muted text-sm">đến</span>
+                <input type="date" id="ana-date-to" class="form-control" style="width:155px;" title="Đến ngày">
+                <select id="ana-customer-filter" class="form-control" style="width:180px;"></select>
+                <select id="ana-payment-filter" class="form-control" style="width:155px;">
+                  <option value="">Tất cả TT</option>
+                  <option value="Tiền mặt">Tiền mặt</option>
+                  <option value="QR Code">QR Code</option>
+                </select>
+                <button type="button" class="btn btn-ghost btn-sm" id="ana-reset-filter-btn">Đặt lại</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Mã đơn</th>
+                    <th>Thời gian</th>
+                    <th>Khách hàng</th>
+                    <th>Thanh toán</th>
+                    <th class="text-right">Giảm giá</th>
+                    <th class="text-right">Tổng tiền</th>
+                    <th class="text-right">Lợi nhuận</th>
+                    <th class="text-right no-print">Hóa đơn</th>
+                  </tr>
+                </thead>
+                <tbody id="ana-orders-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- MODULE 6: SETTINGS -->
+        <section id="tab-settings" class="hidden view-animate">
+          <div class="settings-grid">
+            <!-- Store & Theme -->
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">Thông tin cửa hàng &amp; Giao diện</span>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Màu sắc chủ đạo (Primary Theme Color)</label>
+                <div class="palette-swatches" id="set-palette">
+                  <button type="button" class="swatch" data-color="#2563eb" style="background-color:#2563eb;"></button>
+                  <button type="button" class="swatch" data-color="#059669" style="background-color:#059669;"></button>
+                  <button type="button" class="swatch" data-color="#4f46e5" style="background-color:#4f46e5;"></button>
+                  <button type="button" class="swatch" data-color="#0d9488" style="background-color:#0d9488;"></button>
+                  <button type="button" class="swatch" data-color="#18181b" style="background-color:#18181b;"></button>
+                  <button type="button" class="swatch" data-color="#e11d48" style="background-color:#e11d48;"></button>
+                  <button type="button" class="swatch" data-color="#d97706" style="background-color:#d97706;"></button>
+                  <input type="color" id="set-color-picker" class="color-picker-input">
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" for="set-store-name">Tên cửa hàng</label>
+                  <input type="text" id="set-store-name" class="form-control">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="set-store-phone">Số điện thoại</label>
+                  <input type="text" id="set-store-phone" class="form-control">
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="set-store-address">Địa chỉ</label>
+                <input type="text" id="set-store-address" class="form-control">
+              </div>
+              <div class="form-row-3">
+                <div class="form-group">
+                  <label class="form-label" for="set-currency">Tiền tệ</label>
+                  <select id="set-currency" class="form-control">
+                    <option value="VNĐ">VNĐ</option>
+                    <option value="USD">USD</option>
+                    <option value="EUR">EUR</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="set-vat">Thuế VAT mặc định</label>
+                  <select id="set-vat" class="form-control">
+                    <option value="0">0%</option>
+                    <option value="5">5%</option>
+                    <option value="8">8%</option>
+                    <option value="10">10%</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="set-bank-name">Ngân hàng (QR)</label>
+                  <input type="text" id="set-bank-name" class="form-control">
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" for="set-bank-account">Số tài khoản (QR)</label>
+                  <input type="text" id="set-bank-account" class="form-control">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="set-units">Đơn vị tính thường dùng</label>
+                  <input type="text" id="set-units" class="form-control">
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="set-footer-text">Lời chúc cuối hóa đơn ([FOOTER])</label>
+                <input type="text" id="set-footer-text" class="form-control">
+              </div>
+              <button type="button" class="btn btn-primary" id="set-save-store-btn">
+                <i data-lucide="save" class="icon-sm"></i>
+                <span>Lưu cài đặt cửa hàng</span>
+              </button>
+            </div>
+
+            <!-- Storage Backend -->
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">Phương thức lưu trữ (Storage Backend)</span>
+                <span class="badge badge-primary" id="set-engine-label">LocalStorage</span>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="set-storage-engine">Chọn nơi lưu trữ</label>
+                <select id="set-storage-engine" class="form-control">
+                  <option value="local">LocalStorage (Cục bộ trình duyệt)</option>
+                  <option value="github">GitHub API (File JSON)</option>
+                  <option value="supabase">Supabase REST API</option>
+                </select>
+              </div>
+              <div id="set-local-warn" class="alert alert-warning mb-3">
+                <i data-lucide="alert-triangle" class="icon-sm"></i>
+                <span>Lưu ý: Dữ liệu chỉ lưu trên trình duyệt này. Hãy thường xuyên sao lưu JSON hoặc xuất Excel.</span>
+              </div>
+              <div id="set-gh-fields" class="hidden">
+                <div class="form-group">
+                  <label class="form-label" for="set-gh-token">Personal Access Token</label>
+                  <input type="password" id="set-gh-token" class="form-control">
+                </div>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label class="form-label" for="set-gh-repo">Repository (owner/repo)</label>
+                    <input type="text" id="set-gh-repo" class="form-control">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="set-gh-branch">Branch</label>
+                    <input type="text" id="set-gh-branch" class="form-control" value="main">
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="set-gh-path">Đường dẫn file JSON</label>
+                  <input type="text" id="set-gh-path" class="form-control" value="data/smartpos.json">
+                </div>
+              </div>
+              <div id="set-sb-fields" class="hidden">
+                <div class="form-group">
+                  <label class="form-label" for="set-sb-url">Supabase Project URL</label>
+                  <input type="url" id="set-sb-url" class="form-control">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="set-sb-key">Anon Public Key</label>
+                  <input type="password" id="set-sb-key" class="form-control">
+                </div>
+              </div>
+
+              <div class="flex flex-wrap gap-2 mt-2">
+                <button type="button" class="btn btn-primary" id="set-save-storage-btn">
+                  <i data-lucide="save" class="icon-sm"></i>
+                  <span>Lưu cấu hình lưu trữ</span>
+                </button>
+                <button type="button" class="btn btn-secondary" id="set-test-storage-btn">
+                  <i data-lucide="plug" class="icon-sm"></i>
+                  <span>Kiểm tra kết nối</span>
+                </button>
+              </div>
+              <div id="set-storage-status" class="text-sm text-muted mt-2"></div>
+
+              <div style="border-top:1px solid var(--border-color);margin-top:20px;padding-top:16px;">
+                <div class="form-label mb-2">Dữ liệu &amp; Khởi tạo</div>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" class="btn btn-secondary btn-sm" id="set-backup-json-btn">
+                    <i data-lucide="download" class="icon-sm"></i>
+                    <span>Sao lưu JSON</span>
+                  </button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="set-reset-mock-btn">
+                    <i data-lucide="refresh-cw" class="icon-sm"></i>
+                    <span>Khôi phục dữ liệu mẫu</span>
+                  </button>
+                  <button type="button" class="btn btn-ghost btn-sm" style="color:var(--danger-text);" id="set-rerun-ob-btn">
+                    <i data-lucide="rotate-ccw" class="icon-sm"></i>
+                    <span>Chạy lại Onboarding</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Print Template Editor -->
+          <div class="card mt-4" style="margin-top:20px;">
+            <div class="card-header flex-wrap">
+              <div>
+                <div class="card-title">Trình chỉnh sửa mẫu in hóa đơn (Print Template Editor)</div>
+                <p class="text-xs text-muted mt-1">Soạn thảo bố cục hóa đơn trực quan và click chèn biến động [...] ở cột bên phải.</p>
+              </div>
+              <div class="flex gap-2">
+                <button type="button" class="btn btn-secondary btn-sm" id="tpl-reset-btn">Mặc định</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="tpl-preview-btn">
+                  <i data-lucide="eye" class="icon-sm"></i>
+                  <span>Xem trước khi in</span>
+                </button>
+                <button type="button" class="btn btn-primary btn-sm" id="tpl-save-btn">
+                  <i data-lucide="save" class="icon-sm"></i>
+                  <span>Lưu mẫu in</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="template-editor-wrap">
+              <div>
+                <div class="editor-toolbar" id="editor-toolbar">
+                  <button type="button" data-cmd="bold" title="In đậm"><b>B</b></button>
+                  <button type="button" data-cmd="italic" title="In nghiêng"><i>I</i></button>
+                  <button type="button" data-cmd="underline" title="Gạch chân"><u>U</u></button>
+                  <button type="button" data-cmd="justifyLeft" title="Canh trái">Trái</button>
+                  <button type="button" data-cmd="justifyCenter" title="Canh giữa">Giữa</button>
+                  <button type="button" data-cmd="justifyRight" title="Canh phải">Phải</button>
+                  <button type="button" data-cmd="insertHorizontalRule" title="Đường kẻ ngang">Kẻ ngang</button>
+                </div>
+                <div id="tpl-editor" class="editor-canvas" contenteditable="true"></div>
+              </div>
+              <div>
+                <div class="form-label mb-2">Biến động (Click để chèn)</div>
+                <div class="placeholder-list" id="tpl-placeholders">
+                  <button type="button" class="placeholder-chip" data-token="[TITLE]"><code>[TITLE]</code><span>Tên cửa hàng</span></button>
+                  <button type="button" class="placeholder-chip" data-token="[ADDRESS]"><code>[ADDRESS]</code><span>Địa chỉ</span></button>
+                  <button type="button" class="placeholder-chip" data-token="[DD/MM/YY]"><code>[DD/MM/YY]</code><span>Ngày in</span></button>
+                  <button type="button" class="placeholder-chip" data-token="[NAME_CUS]"><code>[NAME_CUS]</code><span>Khách hàng</span></button>
+                  <button type="button" class="placeholder-chip" data-token="[TABLE_BUY]"><code>[TABLE_BUY]</code><span>Bảng món mua</span></button>
+                  <button type="button" class="placeholder-chip" data-token="[VAT]"><code>[VAT]</code><span>Tiền thuế VAT</span></button>
+                  <button type="button" class="placeholder-chip" data-token="[AMOUNT]"><code>[AMOUNT]</code><span>Tổng tiền</span></button>
+                  <button type="button" class="placeholder-chip" data-token="[FOOTER]"><code>[FOOTER]</code><span>Lời cảm ơn</span></button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- MODULE 7: PRINT PREVIEW (HIDDEN FROM SIDEBAR) -->
+        <section id="tab-print-preview" class="hidden view-animate">
+          <div class="print-preview-bar">
+            <button type="button" class="btn btn-secondary" id="print-back-btn">
+              <i data-lucide="arrow-left" class="icon-sm"></i>
+              <span>Quay lại</span>
+            </button>
+            <div class="flex gap-2">
+              <button type="button" class="btn btn-secondary" id="print-edit-tpl-btn">
+                <i data-lucide="edit-3" class="icon-sm"></i>
+                <span>Sửa mẫu in</span>
+              </button>
+              <button type="button" class="btn btn-primary" id="print-now-btn">
+                <i data-lucide="printer" class="icon-sm"></i>
+                <span>In hóa đơn</span>
+              </button>
+            </div>
+          </div>
+          <div class="receipt-stage">
+            <div class="receipt-paper" id="print-receipt-content"></div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- ========================
+       MODALS
+       ======================== -->
+  <div id="modal-root" class="hidden"></div>
+
+  <!-- ========================
+       TOAST CONTAINER
+       ======================== -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- External CDN Libraries (exact versions, no query params) -->
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <!-- App Modules -->
+  <script src="storage.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
