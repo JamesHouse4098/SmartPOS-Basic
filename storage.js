@@ -10,22 +10,22 @@ const SmartStorage = (function () {
   const DATA_KEY = "smartpos_basic_data_v1";
 
   const DEFAULT_PRINT_TEMPLATE = `<div style="text-align:center;">
-  <div style="font-size:18px;font-weight:700;">[TITLE]</div>
-  <div style="font-size:12px;color:#475569;">[ADDRESS]</div>
-  <div style="font-size:12px;color:#475569;">Ngày in: [DD/MM/YY]</div>
+  <div style="font-size:1.25em;font-weight:700;line-height:1.25;">[TITLE]</div>
+  <div style="font-size:0.88em;color:#475569;margin-top:2px;">[ADDRESS]</div>
+  <div style="font-size:0.88em;color:#475569;">Ngày: [DD/MM/YY]</div>
 </div>
 <hr>
-<div style="font-size:12.5px;margin-bottom:6px;">
-  <b>Khách hàng:</b> [NAME_CUS]
+<div style="font-size:0.95em;margin-bottom:4px;">
+  <b>KH:</b> [NAME_CUS]
 </div>
 <div>[TABLE_BUY]</div>
 <hr>
-<div style="text-align:right;font-size:13px;">
-  <div>Thuế VAT: [VAT]</div>
-  <div style="font-size:15px;font-weight:700;margin-top:4px;">TỔNG CỘNG: [AMOUNT]</div>
+<div style="text-align:right;font-size:0.95em;">
+  <div>VAT: [VAT]</div>
+  <div style="font-size:1.15em;font-weight:700;margin-top:3px;">TỔNG: [AMOUNT]</div>
 </div>
 <hr>
-<div style="text-align:center;font-size:12px;color:#475569;">[FOOTER]</div>`;
+<div style="text-align:center;font-size:0.88em;color:#475569;">[FOOTER]</div>`;
 
   function getDefaultSettings() {
     return {
@@ -38,6 +38,9 @@ const SmartStorage = (function () {
       vatRate: 8,
       footerText: "Cảm ơn quý khách đã mua hàng! Hẹn gặp lại.",
       printTemplate: DEFAULT_PRINT_TEMPLATE,
+      printFontSize: 15,
+      printPaperWidth: "80mm",
+      printCustomWidthMm: 80,
       bankName: "VCB - Vietcombank",
       bankAccount: "0071001234567",
       bankOwner: "SMARTPOS MINIMART"
@@ -558,6 +561,58 @@ const SmartStorage = (function () {
     return { ok: true, engine: "local" };
   }
 
+  function normalizeData(raw, settingsFallback) {
+    const obj = raw && typeof raw === "object" ? Object.assign({}, raw) : createMockData(settingsFallback);
+    obj.settings = Object.assign(getDefaultSettings(), settingsFallback || {}, obj.settings || {});
+    if (!Array.isArray(obj.products)) obj.products = [];
+    if (!Array.isArray(obj.customers)) obj.customers = [];
+    if (!Array.isArray(obj.discounts)) obj.discounts = [];
+    if (!Array.isArray(obj.orders)) obj.orders = [];
+    return obj;
+  }
+
+  async function pullFromRemote(overrideCfg) {
+    const cfg = overrideCfg || getConfig();
+    if (!cfg || cfg.engine === "local") {
+      return { ok: false, message: "Hãy chọn GitHub API hoặc Supabase Cloud trước khi tải dữ liệu từ xa." };
+    }
+    if (cfg.engine === "github") {
+      const gh = cfg.github || {};
+      if (!gh.token || !gh.repo || !gh.path) {
+        return { ok: false, message: "Vui lòng nhập đủ Token, Repository và đường dẫn file JSON của GitHub." };
+      }
+      try {
+        const res = await loadFromGitHub(gh);
+        if (!res || !res.data) {
+          return { ok: false, message: `Không tìm thấy file "${gh.path}" trên repository ${gh.repo}.` };
+        }
+        const normalized = normalizeData(res.data);
+        safeLocalSet(DATA_KEY, normalized);
+        return { ok: true, engine: "github", data: normalized, message: `Đã tải dữ liệu từ GitHub (${gh.repo}/${gh.path}).` };
+      } catch (err) {
+        return { ok: false, message: "Không thể tải dữ liệu từ GitHub Repository. Kiểm tra Token, Repo, Branch hoặc kết nối mạng." };
+      }
+    }
+    if (cfg.engine === "supabase") {
+      const sb = cfg.supabase || {};
+      if (!sb.url || !sb.anonKey) {
+        return { ok: false, message: "Vui lòng nhập đủ Supabase Project URL và Anon Public Key." };
+      }
+      try {
+        const remote = await loadFromSupabase(sb);
+        if (!remote) {
+          return { ok: false, message: "Chưa có dữ liệu (id = 'main') trong bảng smartpos_store trên Supabase." };
+        }
+        const normalized = normalizeData(remote);
+        safeLocalSet(DATA_KEY, normalized);
+        return { ok: true, engine: "supabase", data: normalized, message: "Đã tải dữ liệu từ Supabase Cloud thành công!" };
+      } catch (err) {
+        return { ok: false, message: "Không thể tải dữ liệu từ Supabase Cloud. Kiểm tra URL, Anon Key và quyền bảng." };
+      }
+    }
+    return { ok: false, message: "Phương thức lưu trữ không hợp lệ." };
+  }
+
   function resetAllData(keepConfig) {
     try {
       window.localStorage.removeItem(DATA_KEY);
@@ -571,10 +626,12 @@ const SmartStorage = (function () {
     DEFAULT_PRINT_TEMPLATE,
     getDefaultSettings,
     createMockData,
+    normalizeData,
     getConfig,
     saveConfig,
     testGitHub,
     testSupabase,
+    pullFromRemote,
     loadData,
     saveData,
     resetAllData
