@@ -815,12 +815,21 @@
                   <i data-lucide="plug" class="icon-sm"></i>
                   <span>Kiểm tra kết nối</span>
                 </button>
+                <button type="button" class="btn btn-secondary" id="set-pull-remote-btn">
+                  <i data-lucide="cloud-download" class="icon-sm"></i>
+                  <span>Tải từ GitHub / Supabase</span>
+                </button>
               </div>
               <div id="set-storage-status" class="text-sm text-muted mt-2"></div>
 
               <div style="border-top:1px solid var(--border-color);margin-top:20px;padding-top:16px;">
                 <div class="form-label mb-2">Dữ liệu &amp; Khởi tạo</div>
                 <div class="flex flex-wrap gap-2">
+                  <label class="btn btn-secondary btn-sm" for="set-import-json-input" style="cursor:pointer;">
+                    <i data-lucide="upload" class="icon-sm"></i>
+                    <span>Nhập file .json</span>
+                  </label>
+                  <input type="file" id="set-import-json-input" accept=".json,application/json" class="hidden">
                   <button type="button" class="btn btn-secondary btn-sm" id="set-backup-json-btn">
                     <i data-lucide="download" class="icon-sm"></i>
                     <span>Sao lưu JSON</span>
@@ -869,6 +878,28 @@
                   <button type="button" data-cmd="justifyRight" title="Canh phải">Phải</button>
                   <button type="button" data-cmd="insertHorizontalRule" title="Đường kẻ ngang">Kẻ ngang</button>
                 </div>
+                <div class="editor-inline-controls">
+                  <div class="flex items-center gap-2">
+                    <span class="font-semibold text-secondary">Cỡ chữ:</span>
+                    <div class="font-stepper">
+                      <button type="button" id="tpl-font-dec" title="Giảm cỡ chữ">A-</button>
+                      <input type="number" id="tpl-font-size" min="11" max="24" value="15" aria-label="Cỡ chữ hóa đơn">
+                      <button type="button" id="tpl-font-inc" title="Tăng cỡ chữ">A+</button>
+                    </div>
+                    <span class="text-xs text-muted">px</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span class="font-semibold text-secondary">Khổ giấy POS:</span>
+                    <select id="tpl-paper-size" class="form-control" style="width:auto;padding:4px 8px;font-size:12.5px;">
+                      <option value="58mm">58mm (K58)</option>
+                      <option value="80mm">80mm (K80 - Mặc định)</option>
+                      <option value="148mm">A5 (148mm)</option>
+                      <option value="210mm">A4 (210mm)</option>
+                      <option value="custom">Tùy chỉnh (mm)</option>
+                    </select>
+                    <input type="number" id="tpl-custom-width" class="form-control hidden" min="40" max="300" value="80" style="width:74px;padding:4px 8px;font-size:12.5px;" placeholder="mm">
+                  </div>
+                </div>
                 <div id="tpl-editor" class="editor-canvas" contenteditable="true"></div>
               </div>
               <div>
@@ -895,7 +926,18 @@
               <i data-lucide="arrow-left" class="icon-sm"></i>
               <span>Quay lại</span>
             </button>
-            <div class="flex gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="print-paper-size" class="form-control" style="width:auto;padding:6px 9px;font-size:12.5px;" title="Khổ giấy máy in">
+                <option value="58mm">58mm (K58)</option>
+                <option value="80mm">80mm (K80)</option>
+                <option value="148mm">A5 (148mm)</option>
+                <option value="210mm">A4 (210mm)</option>
+              </select>
+              <div class="font-stepper">
+                <button type="button" id="print-font-dec" title="Giảm cỡ chữ">A-</button>
+                <span id="print-font-label" style="padding:4px 8px;font-weight:600;font-size:12.5px;">15px</span>
+                <button type="button" id="print-font-inc" title="Tăng cỡ chữ">A+</button>
+              </div>
               <button type="button" class="btn btn-secondary" id="print-edit-tpl-btn">
                 <i data-lucide="edit-3" class="icon-sm"></i>
                 <span>Sửa mẫu in</span>
