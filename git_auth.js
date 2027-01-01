@@ -5,8 +5,8 @@
 (function () {
   "use strict";
 
-  const DEFAULT_SUPABASE_URL = "YOUR_SUPABASE_URL";
-  const DEFAULT_SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+  const DEFAULT_SUPABASE_URL = "https://hcruqbzvlojoegdxgttg.supabase.co/";
+  const DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_qEPCdmvh-vpTpqVSKpXKAQ_qq851254";
 
   const loginBtn = document.getElementById("login-btn");
   const logoutBtn = document.getElementById("logout-btn");
