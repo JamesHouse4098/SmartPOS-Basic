@@ -5,8 +5,8 @@
 (function () {
   "use strict";
 
-  const DEFAULT_SUPABASE_URL = "https://hcruqbzvlojoegdxgttg.supabase.co/";
-  const DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_qEPCdmvh-vpTpqVSKpXKAQ_qq851254";
+  const DEFAULT_SUPABASE_URL = "YOUR_SUPABASE_URL";
+  const DEFAULT_SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
 
   const loginBtn = document.getElementById("login-btn");
   const logoutBtn = document.getElementById("logout-btn");
@@ -102,14 +102,33 @@
     if (logoutBtn) logoutBtn.style.display = "inline-flex";
     if (userInfo) {
       userInfo.innerHTML = `
-        <div class="flex items-center gap-2" style="padding:8px 10px;border:1px solid var(--border-color);border-radius:var(--radius-md);background:var(--bg-subtle);margin-top:8px;">
-          ${avatar ? `<img src="${avatar}" alt="${displayName}" width="36" height="36" style="border-radius:50%;object-fit:cover;flex-shrink:0;" referrerpolicy="no-referrer">` : ""}
-          <div class="text-xs min-w-0">
-            <div class="font-semibold truncate">${displayName}</div>
-            <div class="text-muted truncate">@${userName}</div>
+        <button type="button" id="github-continue-btn" class="flex items-center justify-between gap-2 w-full" style="padding:9px 12px;border:1px solid var(--border-strong);border-radius:var(--radius-md);background:var(--bg-subtle);margin-top:8px;text-align:left;cursor:pointer;transition:background-color 0.15s ease,border-color 0.15s ease;" title="Nhấn để tiếp tục đăng nhập bằng tài khoản GitHub này">
+          <div class="flex items-center gap-2 min-w-0">
+            ${avatar ? `<img src="${avatar}" alt="${displayName}" width="38" height="38" style="border-radius:50%;object-fit:cover;flex-shrink:0;" referrerpolicy="no-referrer">` : ""}
+            <div class="text-xs min-w-0">
+              <div class="font-semibold truncate" style="color:var(--text-main);font-size:13px;">${displayName}</div>
+              <div class="text-muted truncate">@${userName}</div>
+            </div>
           </div>
-        </div>
+          <span class="badge badge-primary" style="flex-shrink:0;">Tiếp tục &rarr;</span>
+        </button>
       `;
+      const continueBtn = document.getElementById("github-continue-btn");
+      if (continueBtn) {
+        continueBtn.addEventListener("mouseenter", () => {
+          continueBtn.style.borderColor = "var(--primary-color)";
+          continueBtn.style.backgroundColor = "var(--primary-soft)";
+        });
+        continueBtn.addEventListener("mouseleave", () => {
+          continueBtn.style.borderColor = "var(--border-strong)";
+          continueBtn.style.backgroundColor = "var(--bg-subtle)";
+        });
+        continueBtn.addEventListener("click", () => {
+          if (typeof window.onSmartPOSGitHubLogin === "function") {
+            window.onSmartPOSGitHubLogin(session.user, true);
+          }
+        });
+      }
     }
     setStatus("", false);
   }
@@ -164,8 +183,11 @@
     client.auth.onAuthStateChange((event, session) => {
       if (session && session.user) {
         renderSignedIn(session);
-        if (typeof window.onSmartPOSGitHubLogin === "function") {
-          window.onSmartPOSGitHubLogin(session.user);
+        let explicitLogout = false;
+        try { explicitLogout = window.localStorage.getItem("smartpos_explicit_logout_v1") === "1"; } catch (e) { /* ignore */ }
+        // Auto-enter only on fresh OAuth sign-in; after explicit logout, keep clickable account card on Login
+        if (event === "SIGNED_IN" && !explicitLogout && typeof window.onSmartPOSGitHubLogin === "function") {
+          window.onSmartPOSGitHubLogin(session.user, false);
         }
       } else {
         renderSignedOut();

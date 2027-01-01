@@ -5,6 +5,9 @@
   "use strict";
 
   const SESSION_KEY = "smartpos_basic_session_v1";
+  const AUTH_MODE_KEY = "smartpos_basic_auth_mode_v1";
+  const DEMO_ORDERS_KEY = "smartpos_basic_demo_orders_v1";
+  const EXPLICIT_LOGOUT_KEY = "smartpos_explicit_logout_v1";
   const TAB_TITLES = {
     pos: "Bán hàng (POS)",
     products: "Quản lý sản phẩm",
@@ -217,13 +220,80 @@
     }
   }
 
-  function setSession(active) {
+  function setSession(active, mode) {
     try {
-      if (active) window.localStorage.setItem(SESSION_KEY, "1");
-      else window.localStorage.removeItem(SESSION_KEY);
+      if (active) {
+        window.localStorage.setItem(SESSION_KEY, "1");
+        window.localStorage.removeItem(EXPLICIT_LOGOUT_KEY);
+        if (mode) window.localStorage.setItem(AUTH_MODE_KEY, mode);
+      } else {
+        window.localStorage.removeItem(SESSION_KEY);
+        window.localStorage.removeItem(AUTH_MODE_KEY);
+        window.localStorage.setItem(EXPLICIT_LOGOUT_KEY, "1");
+      }
     } catch (e) {
       // ignore
     }
+  }
+
+  function getAuthMode() {
+    try { return window.localStorage.getItem(AUTH_MODE_KEY) || "demo"; } catch (e) { return "demo"; }
+  }
+
+  function isDemoMode() {
+    return getAuthMode() === "demo";
+  }
+
+  function getDemoOrdersUsed() {
+    try { return Number(window.localStorage.getItem(DEMO_ORDERS_KEY) || "0") || 0; } catch (e) { return 0; }
+  }
+
+  function incDemoOrdersUsed() {
+    try { window.localStorage.setItem(DEMO_ORDERS_KEY, String(getDemoOrdersUsed() + 1)); } catch (e) { /* ignore */ }
+  }
+
+  function syncDemoBanner() {
+    const banner = $("demo-limit-banner");
+    if (!banner) return;
+    const demo = isDemoMode();
+    banner.classList.toggle("hidden", !demo);
+    if (demo) {
+      const used = getDemoOrdersUsed();
+      const rem = Math.max(0, 1 - used);
+      const textEl = $("demo-limit-banner-text");
+      if (textEl) {
+        textEl.innerHTML = rem > 0
+          ? `<b>Tài khoản mẫu (Demo):</b> Còn <b>${rem}/1</b> đơn bán dùng thử. Không thể thêm/sửa/xóa sản phẩm hoặc khách hàng.`
+          : `<b>Đã hết lượt dùng thử (1/1 đơn):</b> Vui lòng đăng nhập tài khoản GitHub để tiếp tục bán hàng và quản lý cửa hàng.`;
+      }
+    }
+  }
+
+  function showLoginRequiredModal(reason) {
+    openModal({
+      title: "Yêu cầu đăng nhập để tiếp tục",
+      size: "modal-sm",
+      bodyHtml: `
+        <div class="alert alert-warning mb-3">
+          <i data-lucide="lock" class="icon-sm"></i>
+          <div>${esc(reason)}</div>
+        </div>
+        <p class="text-sm text-secondary">Tài khoản mẫu (Demo) chỉ cho phép tạo <b>1 đơn bán duy nhất</b> và không được thêm/sửa/xóa sản phẩm hay khách hàng. Hãy đăng nhập bằng tài khoản GitHub của bạn để mở khóa toàn bộ tính năng.</p>
+      `,
+      footerHtml: `
+        <button type="button" class="btn btn-secondary" id="lreq-cancel">Đóng</button>
+        <button type="button" class="btn btn-primary" id="lreq-go-login">
+          <i data-lucide="log-in" class="icon-sm"></i>
+          <span>Đến trang đăng nhập</span>
+        </button>
+      `
+    });
+    $("lreq-cancel").addEventListener("click", closeModal);
+    $("lreq-go-login").addEventListener("click", () => {
+      closeModal();
+      setSession(false);
+      showRootView("view-login");
+    });
   }
 
   async function persist() {
@@ -510,11 +580,12 @@
       if (u === "admin" && inputHash === savedHash) {
         failedAttempts = 0;
         errBox.classList.add("hidden");
-        setSession(true);
+        setSession(true, "demo");
         syncBrandUI();
+        syncDemoBanner();
         showRootView("view-app");
         switchTab("pos");
-        showToast("Đăng nhập thành công!", "success");
+        showToast("Đang dùng Tài khoản mẫu (giới hạn 1 đơn bán).", "warning");
       } else {
         failedAttempts += 1;
         if (failedAttempts >= 5) {
@@ -756,6 +827,10 @@
   }
 
   async function finalizeOrder(shouldPrint) {
+    if (isDemoMode() && getDemoOrdersUsed() >= 1) {
+      showLoginRequiredModal("Tài khoản mẫu đã sử dụng hết giới hạn 1 đơn bán hàng duy nhất.");
+      return;
+    }
     if (!appState.cart.length) {
       showToast("Giỏ hàng đang trống!", "warning");
       return;
@@ -783,6 +858,10 @@
       appState.cart = [];
       appState.selectedDiscountId = "";
       $("pos-cash-given").value = "";
+      if (isDemoMode()) {
+        incDemoOrdersUsed();
+        syncDemoBanner();
+      }
       await persist();
       showToast(`Đã lưu đơn hàng ${order.id}!`, "success");
       if (shouldPrint) {
@@ -1007,6 +1086,10 @@
     });
     tbody.querySelectorAll("[data-del]").forEach((b) => {
       b.addEventListener("click", () => {
+        if (isDemoMode()) {
+          showLoginRequiredModal("Tài khoản mẫu không thể xóa sản phẩm.");
+          return;
+        }
         const prod = appState.data.products.find((x) => x.id === b.dataset.del);
         if (!prod) return;
         confirmModal(`Xóa sản phẩm "${prod.name}" (${prod.id})?`, async () => {
@@ -1021,6 +1104,10 @@
   }
 
   function openProductModal(existing = null) {
+    if (isDemoMode()) {
+      showLoginRequiredModal("Tài khoản mẫu không thể thêm hoặc chỉnh sửa sản phẩm.");
+      return;
+    }
     const isEdit = Boolean(existing);
     const unitsList = appState.data.settings.units || ["cái", "hộp", "thùng"];
     const prices = existing && existing.prices && existing.prices.length
@@ -1150,6 +1237,10 @@
   }
 
   function importProductsExcel(file) {
+    if (isDemoMode()) {
+      showLoginRequiredModal("Tài khoản mẫu không thể nhập sản phẩm từ Excel.");
+      return;
+    }
     if (!file || !window.XLSX) return;
     const reader = new FileReader();
     reader.onload = async (e) => {
@@ -1239,6 +1330,10 @@
     });
     tbody.querySelectorAll("[data-cdel]").forEach((b) => {
       b.addEventListener("click", () => {
+        if (isDemoMode()) {
+          showLoginRequiredModal("Tài khoản mẫu không thể xóa khách hàng.");
+          return;
+        }
         const c = appState.data.customers.find((x) => x.id === b.dataset.cdel);
         if (!c) return;
         confirmModal(`Xóa khách hàng "${c.name}" (${c.id})?`, async () => {
@@ -1253,6 +1348,10 @@
   }
 
   function openCustomerModal(existing = null) {
+    if (isDemoMode()) {
+      showLoginRequiredModal("Tài khoản mẫu không thể thêm hoặc chỉnh sửa khách hàng.");
+      return;
+    }
     const isEdit = Boolean(existing);
     const nextId = `KH${String(appState.data.customers.length + 1).padStart(3, "0")}`;
     openModal({
@@ -1344,6 +1443,10 @@
   }
 
   function importCustomersExcel(file) {
+    if (isDemoMode()) {
+      showLoginRequiredModal("Tài khoản mẫu không thể nhập khách hàng từ Excel.");
+      return;
+    }
     if (!file || !window.XLSX) return;
     const reader = new FileReader();
     reader.onload = async (e) => {
@@ -2424,10 +2527,16 @@
       });
     });
 
-    $("header-logout-btn").addEventListener("click", () => {
+    $("demo-banner-login-btn").addEventListener("click", () => {
       setSession(false);
       showRootView("view-login");
-      showToast("Đã đăng xuất.", "info");
+    });
+
+    $("header-logout-btn").addEventListener("click", () => {
+      setSession(false);
+      syncDemoBanner();
+      showRootView("view-login");
+      showToast("Đã đăng xuất. Nhấn vào tài khoản GitHub để đăng nhập lại nhanh.", "info");
     });
   }
 
@@ -2457,6 +2566,7 @@
     syncBrandUI();
 
     if (getSession()) {
+      syncDemoBanner();
       showRootView("view-app");
       switchTab("pos");
     } else {
@@ -2468,8 +2578,9 @@
     if (!appState.data) {
       appState.data = await SmartStorage.loadData();
     }
-    setSession(true);
+    setSession(true, "github");
     syncBrandUI();
+    syncDemoBanner();
     showRootView("view-app");
     switchTab("pos");
     const name = (user && user.user_metadata && (user.user_metadata.full_name || user.user_metadata.user_name)) || "GitHub";
