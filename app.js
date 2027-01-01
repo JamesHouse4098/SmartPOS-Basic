@@ -2464,5 +2464,17 @@
     }
   }
 
+  window.onSmartPOSGitHubLogin = async function (user) {
+    if (!appState.data) {
+      appState.data = await SmartStorage.loadData();
+    }
+    setSession(true);
+    syncBrandUI();
+    showRootView("view-app");
+    switchTab("pos");
+    const name = (user && user.user_metadata && (user.user_metadata.full_name || user.user_metadata.user_name)) || "GitHub";
+    showToast(`Đăng nhập thành công với tài khoản ${name}!`, "success");
+  };
+
   document.addEventListener("DOMContentLoaded", boot);
 })();
