@@ -25,6 +25,8 @@
     selectedDiscountId: "",
     paymentMethod: "Tiền mặt",
     printOrder: null,
+    sharedInvoiceSnapshot: null,
+    sharedReturnToLogin: false,
     onboardingEngine: "local",
     onboardingStep: 1,
     onboardingColor: "#2563eb",
@@ -41,6 +43,45 @@
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+
+  // XSS Sanitizer for user-editable HTML templates & received shared invoices
+  function sanitizeHtml(rawHtml) {
+    const template = document.createElement("template");
+    template.innerHTML = String(rawHtml || "");
+    const blockedTags = ["script", "iframe", "object", "embed", "link", "meta", "base", "form", "style"];
+    blockedTags.forEach((tag) => {
+      template.content.querySelectorAll(tag).forEach((el) => el.remove());
+    });
+    template.content.querySelectorAll("*").forEach((el) => {
+      Array.from(el.attributes).forEach((attr) => {
+        const name = attr.name.toLowerCase();
+        const val = String(attr.value || "").trim().toLowerCase();
+        if (name.startsWith("on") || name === "srcdoc") {
+          el.removeAttribute(attr.name);
+        } else if ((name === "href" || name === "src" || name === "action") && (val.startsWith("javascript:") || val.startsWith("data:text/html"))) {
+          el.removeAttribute(attr.name);
+        }
+      });
+    });
+    return template.innerHTML;
+  }
+
+  function copyTextSafe(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+    }
+    return fallbackCopy(text);
+  }
+  function fallbackCopy(text) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); } catch (e) { /* ignore */ }
+    ta.remove();
+  }
 
   function safeIcons() {
     if (window.lucide && typeof window.lucide.createIcons === "function") {
@@ -441,19 +482,49 @@
       showRootView("view-onboarding");
     });
 
-    $("login-form").addEventListener("submit", (e) => {
+    $("login-open-shared-btn").addEventListener("click", () => {
+      appState.sharedReturnToLogin = true;
+      $("shared-invoice-file-input").click();
+    });
+
+    let failedAttempts = 0;
+    let lockoutUntil = 0;
+
+    $("login-form").addEventListener("submit", async (e) => {
       e.preventDefault();
+      const errBox = $("login-error");
+      const now = Date.now();
+      if (now < lockoutUntil) {
+        const secs = Math.ceil((lockoutUntil - now) / 1000);
+        errBox.querySelector("span").textContent = `Đã khóa tạm đăng nhập. Vui lòng thử lại sau ${secs} giây.`;
+        errBox.classList.remove("hidden");
+        return;
+      }
+
       const u = $("login-username").value.trim();
       const p = $("login-password").value;
-      if (u === "admin" && p === "123456") {
-        $("login-error").classList.add("hidden");
+      const defaultHash = await SmartStorage.sha256Hex("123456");
+      const savedHash = (appState.data && appState.data.settings && appState.data.settings.authPasswordHash) || defaultHash;
+      const inputHash = await SmartStorage.sha256Hex(p);
+
+      if (u === "admin" && inputHash === savedHash) {
+        failedAttempts = 0;
+        errBox.classList.add("hidden");
         setSession(true);
         syncBrandUI();
         showRootView("view-app");
         switchTab("pos");
         showToast("Đăng nhập thành công!", "success");
       } else {
-        $("login-error").classList.remove("hidden");
+        failedAttempts += 1;
+        if (failedAttempts >= 5) {
+          lockoutUntil = Date.now() + 30000;
+          failedAttempts = 0;
+          errBox.querySelector("span").textContent = "Nhập sai 5 lần liên tiếp. Khóa tạm 30 giây để bảo vệ tài khoản.";
+        } else {
+          errBox.querySelector("span").textContent = `Sai tên đăng nhập hoặc mật khẩu (${failedAttempts}/5).`;
+        }
+        errBox.classList.remove("hidden");
       }
     });
   }
@@ -579,6 +650,8 @@
     const itemsEl = $("pos-cart-items");
     const totalQty = appState.cart.reduce((s, i) => s + i.qty, 0);
     $("pos-cart-count").textContent = totalQty;
+    const draftBadge = $("pos-draft-count");
+    if (draftBadge) draftBadge.textContent = String((appState.data.drafts || []).length);
 
     if (!appState.cart.length) {
       itemsEl.innerHTML = `<div class="empty-state"><i data-lucide="shopping-cart" class="icon-lg"></i><p>Chưa có sản phẩm nào trong giỏ.</p></div>`;
@@ -805,8 +878,96 @@
       });
     });
 
+    $("pos-save-draft-btn").addEventListener("click", async () => {
+      if (!appState.cart.length) {
+        showToast("Giỏ hàng trống, không thể lưu nháp!", "warning");
+        return;
+      }
+      const totals = getCartTotals();
+      const draft = {
+        id: "NHAP-" + Date.now().toString().slice(-6),
+        savedAt: new Date().toISOString(),
+        customerId: appState.selectedCustomerId,
+        customerName: totals.customer ? totals.customer.name : "Khách lẻ",
+        discountId: appState.selectedDiscountId,
+        paymentMethod: appState.paymentMethod,
+        cashGiven: $("pos-cash-given").value,
+        total: totals.total,
+        items: appState.cart.map((i) => Object.assign({}, i))
+      };
+      if (!Array.isArray(appState.data.drafts)) appState.data.drafts = [];
+      appState.data.drafts.unshift(draft);
+      appState.cart = [];
+      appState.selectedDiscountId = "";
+      $("pos-cash-given").value = "";
+      await persist();
+      renderPOSCart();
+      showToast(`Đã lưu đơn nháp ${draft.id}!`, "success");
+    });
+
+    $("pos-open-drafts-btn").addEventListener("click", openDraftsModal);
+
     $("pos-checkout-btn").addEventListener("click", () => finalizeOrder(false));
     $("pos-checkout-print-btn").addEventListener("click", () => finalizeOrder(true));
+  }
+
+  function openDraftsModal() {
+    const drafts = appState.data.drafts || [];
+    const renderBody = () => {
+      if (!drafts.length) {
+        return `<div class="empty-state"><i data-lucide="file-clock" class="icon-lg"></i><p>Chưa có đơn hàng nháp nào.</p></div>`;
+      }
+      return drafts.map((dr) => `
+        <div class="draft-item-card">
+          <div class="min-w-0">
+            <div class="font-semibold text-sm">${esc(dr.id)} &bull; ${esc(dr.customerName || "Khách lẻ")}</div>
+            <div class="text-xs text-muted">${formatDateTime(dr.savedAt)} &bull; ${(dr.items || []).length} món &bull; <b>${formatMoney(dr.total || 0)}</b></div>
+          </div>
+          <div class="flex gap-1">
+            <button type="button" class="btn btn-primary btn-sm" data-restore-draft="${esc(dr.id)}">Tiếp tục bán</button>
+            <button type="button" class="btn-icon" data-del-draft="${esc(dr.id)}" style="color:var(--danger-text);" title="Xóa nháp"><i data-lucide="trash-2" class="icon-sm"></i></button>
+          </div>
+        </div>
+      `).join("");
+    };
+
+    openModal({
+      title: `Danh sách đơn nháp (${drafts.length})`,
+      bodyHtml: renderBody(),
+      footerHtml: `<button type="button" class="btn btn-secondary" id="draft-modal-close">Đóng</button>`
+    });
+    $("draft-modal-close").addEventListener("click", closeModal);
+    const modalRoot = $("modal-root");
+    modalRoot.querySelectorAll("[data-restore-draft]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const idx = drafts.findIndex((d) => d.id === btn.dataset.restoreDraft);
+        if (idx < 0) return;
+        const dr = drafts[idx];
+        appState.cart = (dr.items || []).map((i) => Object.assign({}, i));
+        appState.selectedCustomerId = dr.customerId || "";
+        appState.selectedDiscountId = dr.discountId || "";
+        appState.paymentMethod = dr.paymentMethod || "Tiền mặt";
+        $("pos-cash-given").value = dr.cashGiven || "";
+        document.querySelectorAll(".pay-tab").forEach((t) => t.classList.toggle("active", t.dataset.method === appState.paymentMethod));
+        $("pos-cash-box").classList.toggle("hidden", appState.paymentMethod !== "Tiền mặt");
+        drafts.splice(idx, 1);
+        await persist();
+        closeModal();
+        renderPOS();
+        showToast(`Đã mở lại đơn nháp ${dr.id}!`, "success");
+      });
+    });
+    modalRoot.querySelectorAll("[data-del-draft]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const idx = drafts.findIndex((d) => d.id === btn.dataset.delDraft);
+        if (idx >= 0) {
+          drafts.splice(idx, 1);
+          await persist();
+          renderPOSCart();
+          openDraftsModal();
+        }
+      });
+    });
   }
 
   // ========================
@@ -1455,9 +1616,14 @@
           <td class="text-right font-semibold">${formatMoney(o.total || 0)}</td>
           <td class="text-right" style="color:var(--success-text);font-weight:600;">${formatMoney(o.profit || 0)}</td>
           <td class="text-right no-print">
-            <button type="button" class="btn btn-secondary btn-sm" data-print-ord="${esc(o.id)}">
-              <i data-lucide="printer" class="icon-sm"></i><span>In</span>
-            </button>
+            <div class="flex justify-end gap-1">
+              <button type="button" class="btn-icon" data-share-ord="${esc(o.id)}" title="Chia sẻ hóa đơn mã hóa (.json)">
+                <i data-lucide="share-2" class="icon-sm"></i>
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" data-print-ord="${esc(o.id)}">
+                <i data-lucide="printer" class="icon-sm"></i><span>In</span>
+              </button>
+            </div>
           </td>
         </tr>
       `).join("");
@@ -1466,9 +1632,16 @@
         b.addEventListener("click", () => {
           const found = appState.data.orders.find((x) => x.id === b.dataset.printOrd);
           if (found) {
+            appState.sharedInvoiceSnapshot = null;
             appState.printOrder = found;
             switchTab("print-preview");
           }
+        });
+      });
+      tbody.querySelectorAll("[data-share-ord]").forEach((b) => {
+        b.addEventListener("click", () => {
+          const found = appState.data.orders.find((x) => x.id === b.dataset.shareOrd);
+          if (found) openShareInvoiceModal(found);
         });
       });
     }
@@ -1617,7 +1790,7 @@
     $("tpl-custom-width").value = String(Number(s.printCustomWidthMm) || 80);
     $("tpl-custom-width").classList.toggle("hidden", $("tpl-paper-size").value !== "custom");
     $("tpl-editor").style.fontSize = `${fontSize}px`;
-    $("tpl-editor").innerHTML = s.printTemplate || SmartStorage.DEFAULT_PRINT_TEMPLATE;
+    $("tpl-editor").innerHTML = sanitizeHtml(s.printTemplate || SmartStorage.DEFAULT_PRINT_TEMPLATE);
   }
 
   function getResolvedPaperWidth(s) {
@@ -1651,6 +1824,14 @@
     $("set-local-warn").classList.toggle("hidden", engine !== "local");
     $("set-gh-fields").classList.toggle("hidden", engine !== "github");
     $("set-sb-fields").classList.toggle("hidden", engine !== "supabase");
+
+    const info = SmartStorage.SECURITY_LEVELS[engine] || SmartStorage.SECURITY_LEVELS.local;
+    const box = $("set-security-level-box");
+    const txt = $("set-security-level-text");
+    if (box && txt) {
+      box.className = "alert mb-3 " + (engine === "supabase" ? "alert-success" : engine === "github" ? "alert-warning" : "alert-danger");
+      txt.innerHTML = `<strong>Mức độ an toàn: ${esc(info.level)}.</strong> ${esc(info.detail)}`;
+    }
   }
 
   function initSettings() {
@@ -1750,7 +1931,11 @@
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          const parsed = JSON.parse(String(reader.result || "{}"));
+          const parsed = SmartStorage.safeJsonParse(String(reader.result || "{}"));
+          if (parsed && parsed.format === "SmartPOS-Encrypted-Invoice") {
+            showToast("Đây là file hóa đơn chia sẻ mã hóa. Hãy mở bằng nút 'Mở HĐ chia sẻ'.", "warning");
+            return;
+          }
           if (!parsed || typeof parsed !== "object" || (!Array.isArray(parsed.products) && !Array.isArray(parsed.orders) && !parsed.settings)) {
             showToast("File JSON không đúng định dạng dữ liệu của SmartPOS.", "danger");
             return;
@@ -1782,6 +1967,18 @@
         renderSettings();
         showToast("Đã khôi phục dữ liệu mẫu!", "success");
       }, "Khôi phục ngay");
+    });
+
+    $("set-change-pw-btn").addEventListener("click", async () => {
+      const newPw = $("set-new-pw").value;
+      if (!newPw || newPw.length < 6) {
+        showToast("Mật khẩu mới phải có ít nhất 6 ký tự.", "warning");
+        return;
+      }
+      appState.data.settings.authPasswordHash = await SmartStorage.sha256Hex(newPw);
+      await persist();
+      $("set-new-pw").value = "";
+      showToast("Đã cập nhật mật khẩu đăng nhập (SHA-256)!", "success");
     });
 
     $("set-rerun-ob-btn").addEventListener("click", () => {
@@ -1848,23 +2045,170 @@
       appState.data.settings.printPaperWidth = "80mm";
     });
     $("tpl-save-btn").addEventListener("click", async () => {
-      saveTplState();
+      appState.data.settings.printTemplate = sanitizeHtml($("tpl-editor").innerHTML);
+      appState.data.settings.printFontSize = Math.min(24, Math.max(11, Number($("tpl-font-size").value) || 15));
+      appState.data.settings.printPaperWidth = $("tpl-paper-size").value;
+      appState.data.settings.printCustomWidthMm = Math.min(300, Math.max(40, Number($("tpl-custom-width").value) || 80));
       await persist();
       showToast("Đã lưu mẫu in, cỡ chữ và khổ giấy!", "success");
     });
     $("tpl-preview-btn").addEventListener("click", () => {
-      saveTplState();
+      appState.sharedInvoiceSnapshot = null;
+      appState.data.settings.printTemplate = sanitizeHtml($("tpl-editor").innerHTML);
+      appState.data.settings.printFontSize = Math.min(24, Math.max(11, Number($("tpl-font-size").value) || 15));
+      appState.data.settings.printPaperWidth = $("tpl-paper-size").value;
+      appState.data.settings.printCustomWidthMm = Math.min(300, Math.max(40, Number($("tpl-custom-width").value) || 80));
       appState.printOrder = appState.data.orders[0] || null;
       switchTab("print-preview");
     });
   }
 
   // ========================
-  // 9. PRINT PREVIEW (HIDDEN FROM SIDEBAR)
+  // 9. ENCRYPTED SHARE & PRINT PREVIEW (HIDDEN FROM SIDEBAR)
   // ========================
+  function formatMoneyWithCurrency(amount, currency) {
+    const cur = currency || (appState.data && appState.data.settings && appState.data.settings.currency) || "VNĐ";
+    const num = Number(amount) || 0;
+    if (cur === "USD") return "$" + num.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (cur === "EUR") return num.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+    return Math.round(num).toLocaleString("vi-VN") + " " + cur;
+  }
+
+  function openShareInvoiceModal(order) {
+    if (!order) {
+      showToast("Chưa có hóa đơn để chia sẻ.", "warning");
+      return;
+    }
+    openModal({
+      title: `Chia sẻ hóa đơn mã hóa (${order.id})`,
+      size: "modal-sm",
+      bodyHtml: `
+        <div class="alert alert-info mb-3">
+          <i data-lucide="shield-check" class="icon-sm"></i>
+          <div>File <b>.json</b> sẽ được mã hóa chuẩn <b>AES-256-GCM</b> (PBKDF2-SHA256, 250.000 vòng) kèm toàn bộ sản phẩm, KH thanh toán và bố cục trang in. Máy nhận mở lên ở chế độ <b>chỉ xem &amp; in</b>, không thể thêm hàng.</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="share-pw-input">Mật khẩu giải mã (tối thiểu 6 ký tự) *</label>
+          <div class="flex gap-2">
+            <input type="text" id="share-pw-input" class="form-control" placeholder="Nhập hoặc tạo mật khẩu mạnh...">
+            <button type="button" class="btn btn-secondary btn-sm" id="share-gen-pw">Tạo MK</button>
+          </div>
+        </div>
+      `,
+      footerHtml: `
+        <button type="button" class="btn btn-secondary" id="share-cancel">Hủy</button>
+        <button type="button" class="btn btn-primary" id="share-export-btn">
+          <i data-lucide="lock" class="icon-sm"></i>
+          <span>Mã hóa &amp; Tải file .json</span>
+        </button>
+      `
+    });
+    $("share-gen-pw").addEventListener("click", () => {
+      const pw = SmartStorage.generateStrongPassword(12);
+      $("share-pw-input").value = pw;
+      copyTextSafe(pw);
+      showToast("Đã tạo & sao chép mật khẩu mạnh!", "info");
+    });
+    $("share-cancel").addEventListener("click", closeModal);
+    $("share-export-btn").addEventListener("click", async () => {
+      const pw = $("share-pw-input").value;
+      if (!pw || pw.length < 6) {
+        showToast("Vui lòng nhập mật khẩu ít nhất 6 ký tự.", "warning");
+        return;
+      }
+      const s = appState.data.settings;
+      const cust = order.customerId ? appState.data.customers.find((c) => c.id === order.customerId) : null;
+      const snapshot = {
+        order: JSON.parse(JSON.stringify(order)),
+        customer: cust ? JSON.parse(JSON.stringify(cust)) : { id: "", name: order.customerName || "Khách lẻ", type: order.customerType || "Khách lẻ", phone: "", address: "" },
+        store: {
+          storeName: s.storeName,
+          address: s.address,
+          phone: s.phone,
+          currency: s.currency,
+          footerText: s.footerText,
+          vatRate: s.vatRate
+        },
+        layout: {
+          printTemplate: sanitizeHtml(s.printTemplate || SmartStorage.DEFAULT_PRINT_TEMPLATE),
+          printFontSize: Math.min(24, Math.max(11, Number(s.printFontSize) || 15)),
+          printPaperWidth: s.printPaperWidth || "80mm",
+          printCustomWidthMm: Number(s.printCustomWidthMm) || 80
+        }
+      };
+      try {
+        const envelope = await SmartStorage.encryptInvoicePackage(snapshot, pw);
+        downloadFile(`SmartPOS_HD_${order.id}.encrypted.json`, JSON.stringify(envelope, null, 2), "application/json");
+        closeModal();
+        showToast(`Đã xuất hóa đơn mã hóa ${order.id}! Gửi kèm mật khẩu qua kênh riêng.`, "success");
+      } catch (err) {
+        showToast(err.message || "Không thể mã hóa hóa đơn.", "danger");
+      }
+    });
+  }
+
+  function handleSharedInvoiceFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      let envelope;
+      try {
+        envelope = SmartStorage.safeJsonParse(String(reader.result || "{}"));
+      } catch (err) {
+        showToast("File JSON không hợp lệ hoặc bị hỏng.", "danger");
+        return;
+      }
+      if (!envelope || envelope.format !== "SmartPOS-Encrypted-Invoice") {
+        showToast("Đây không phải file hóa đơn chia sẻ mã hóa của SmartPOS.", "warning");
+        return;
+      }
+      openModal({
+        title: "Giải mã hóa đơn chia sẻ",
+        size: "modal-sm",
+        bodyHtml: `
+          <p class="text-sm text-secondary mb-3">Nhập mật khẩu từ bên gửi để giải mã tệp <b>${esc(file.name)}</b> (AES-256-GCM).</p>
+          <div class="form-group">
+            <label class="form-label" for="dec-pw-input">Mật khẩu giải mã *</label>
+            <input type="password" id="dec-pw-input" class="form-control" placeholder="Nhập mật khẩu...">
+          </div>
+          <div id="dec-error" class="alert alert-danger hidden" style="padding:8px 10px;">
+            <i data-lucide="alert-circle" class="icon-sm"></i>
+            <span></span>
+          </div>
+        `,
+        footerHtml: `
+          <button type="button" class="btn btn-secondary" id="dec-cancel">Hủy</button>
+          <button type="button" class="btn btn-primary" id="dec-ok">
+            <i data-lucide="unlock" class="icon-sm"></i>
+            <span>Mở xem &amp; In</span>
+          </button>
+        `
+      });
+      $("dec-cancel").addEventListener("click", closeModal);
+      $("dec-ok").addEventListener("click", async () => {
+        const pw = $("dec-pw-input").value;
+        try {
+          const decoded = await SmartStorage.decryptInvoicePackage(envelope, pw);
+          closeModal();
+          appState.sharedInvoiceSnapshot = decoded.snapshot;
+          showRootView("view-app");
+          switchTab("print-preview");
+          showToast("Đã giải mã thành công! Đang mở ở chế độ chỉ đọc.", "success");
+        } catch (err) {
+          const eBox = $("dec-error");
+          eBox.querySelector("span").textContent = err.message || "Sai mật khẩu.";
+          eBox.classList.remove("hidden");
+        }
+      });
+    };
+    reader.readAsText(file, "UTF-8");
+  }
+
   function renderPrintPreview() {
-    const s = appState.data.settings;
-    const order = appState.printOrder || appState.data.orders[0] || {
+    const isReadOnly = Boolean(appState.sharedInvoiceSnapshot);
+    const snap = appState.sharedInvoiceSnapshot;
+    const s = isReadOnly ? Object.assign({}, snap.store, snap.layout) : appState.data.settings;
+    const order = isReadOnly ? snap.order : (appState.printOrder || appState.data.orders[0] || {
       id: "DEMO-001",
       createdAt: new Date().toISOString(),
       customerName: "Khách lẻ",
@@ -1872,7 +2216,15 @@
       vatRate: s.vatRate,
       vatAmount: 1600,
       total: 21600
-    };
+    });
+
+    // Enforce strict read-only lock when viewing shared encrypted invoice
+    $("print-readonly-banner").classList.toggle("hidden", !isReadOnly);
+    $("print-edit-tpl-btn").classList.toggle("hidden", isReadOnly);
+    $("print-share-btn").classList.toggle("hidden", isReadOnly);
+    $("print-paper-size").disabled = isReadOnly;
+    $("print-font-dec").disabled = isReadOnly;
+    $("print-font-inc").disabled = isReadOnly;
 
     const fontSize = Math.min(24, Math.max(11, Number(s.printFontSize) || 15));
     const widthCss = getResolvedPaperWidth(s);
@@ -1895,12 +2247,14 @@
     }
     pageStyle.textContent = `@media print { @page { size: ${widthCss} auto; margin: 2mm; } }`;
 
+    const cur = s.currency || "VNĐ";
+    const fmt = (v) => formatMoneyWithCurrency(v, cur);
     const tableRows = (order.items || []).map((it) => `
       <tr>
         <td>${esc(it.name)} <span style="font-size:0.82em;color:#64748b;white-space:nowrap;">(${esc(it.unit)})</span></td>
         <td class="col-num" style="text-align:center;">${it.qty}</td>
-        <td class="col-num" style="text-align:right;">${formatMoney(it.unitPrice)}</td>
-        <td class="col-num" style="text-align:right;font-weight:600;">${formatMoney(it.qty * it.unitPrice)}</td>
+        <td class="col-num" style="text-align:right;">${fmt(it.unitPrice)}</td>
+        <td class="col-num" style="text-align:right;font-weight:600;">${fmt(it.qty * it.unitPrice)}</td>
       </tr>
     `).join("");
 
@@ -1918,15 +2272,19 @@
       </table>
     `;
 
-    let html = s.printTemplate || SmartStorage.DEFAULT_PRINT_TEMPLATE;
+    const custLabel = isReadOnly && snap.customer && snap.customer.phone
+      ? `${order.customerName || "Khách lẻ"} (${snap.customer.phone})`
+      : (order.customerName || "Khách lẻ");
+
+    let html = sanitizeHtml(s.printTemplate || SmartStorage.DEFAULT_PRINT_TEMPLATE);
     html = html
       .replaceAll("[TITLE]", esc(s.storeName || "SmartPOS – Basic"))
       .replaceAll("[ADDRESS]", esc(s.address || ""))
       .replaceAll("[DD/MM/YY]", formatDateShort(order.createdAt))
-      .replaceAll("[NAME_CUS]", esc(order.customerName || "Khách lẻ"))
+      .replaceAll("[NAME_CUS]", esc(custLabel))
       .replaceAll("[TABLE_BUY]", tableHtml)
-      .replaceAll("[VAT]", `${formatMoney(order.vatAmount || 0)} (${order.vatRate ?? s.vatRate}%)`)
-      .replaceAll("[AMOUNT]", formatMoney(order.total || 0))
+      .replaceAll("[VAT]", `${fmt(order.vatAmount || 0)} (${order.vatRate ?? s.vatRate}%)`)
+      .replaceAll("[AMOUNT]", fmt(order.total || 0))
       .replaceAll("[FOOTER]", esc(s.footerText || "Cảm ơn quý khách!"));
 
     receiptEl.innerHTML = html;
@@ -1934,24 +2292,42 @@
 
   function initPrintPreview() {
     $("print-back-btn").addEventListener("click", () => {
+      if (appState.sharedInvoiceSnapshot) {
+        appState.sharedInvoiceSnapshot = null;
+        if (appState.sharedReturnToLogin || !getSession()) {
+          appState.sharedReturnToLogin = false;
+          showRootView("view-login");
+          return;
+        }
+      }
       switchTab(appState.prevTab && appState.prevTab !== "print-preview" ? appState.prevTab : "pos");
     });
+    $("print-share-btn").addEventListener("click", () => {
+      if (appState.sharedInvoiceSnapshot) return;
+      openShareInvoiceModal(appState.printOrder || appState.data.orders[0]);
+    });
     $("print-paper-size").addEventListener("change", async (e) => {
+      if (appState.sharedInvoiceSnapshot) return;
       appState.data.settings.printPaperWidth = e.target.value;
       await persist();
       renderPrintPreview();
     });
     $("print-font-dec").addEventListener("click", async () => {
+      if (appState.sharedInvoiceSnapshot) return;
       appState.data.settings.printFontSize = Math.max(11, (Number(appState.data.settings.printFontSize) || 15) - 1);
       await persist();
       renderPrintPreview();
     });
     $("print-font-inc").addEventListener("click", async () => {
+      if (appState.sharedInvoiceSnapshot) return;
       appState.data.settings.printFontSize = Math.min(24, (Number(appState.data.settings.printFontSize) || 15) + 1);
       await persist();
       renderPrintPreview();
     });
-    $("print-edit-tpl-btn").addEventListener("click", () => switchTab("settings"));
+    $("print-edit-tpl-btn").addEventListener("click", () => {
+      if (appState.sharedInvoiceSnapshot) return;
+      switchTab("settings");
+    });
     $("print-now-btn").addEventListener("click", () => window.print());
   }
 
@@ -1966,24 +2342,47 @@
     $("sidebar-close-btn").addEventListener("click", closeMobileSidebar);
     $("sidebar-backdrop").addEventListener("click", closeMobileSidebar);
 
+    $("header-open-shared-btn").addEventListener("click", () => {
+      appState.sharedReturnToLogin = false;
+      $("shared-invoice-file-input").click();
+    });
+
+    $("shared-invoice-file-input").addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = "";
+      handleSharedInvoiceFile(file);
+    });
+
     $("header-support-btn").addEventListener("click", () => {
       openModal({
         title: "Hỗ trợ — SmartPOS Basic",
         size: "modal-sm",
         bodyHtml: `
           <div class="flex flex-col gap-3 text-sm">
-            <p>Ứng dụng chạy thuần HTML, CSS và Vanilla JS, tối ưu cho thiết bị bán hàng nhẹ.</p>
+            <p>Ứng dụng chạy thuần HTML, CSS và Vanilla JS, tối ưu cho thiết bị bán hàng nhẹ và bảo mật.</p>
+            <div class="card" style="padding:12px;background:var(--bg-subtle);">
+              <div class="font-semibold mb-1">Liên hệ hỗ trợ kỹ thuật:</div>
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <a href="mailto:long.npn@outlook.com.vn" class="font-semibold" style="word-break:break-all;">long.npn@outlook.com.vn</a>
+                <button type="button" class="btn btn-secondary btn-sm" id="sup-copy-email">Sao chép email</button>
+              </div>
+              <div class="text-xs text-muted mt-1">Lưu ý: Không gửi API Key / Token / mật khẩu cho bất kỳ ai, kể cả đội ngũ hỗ trợ.</div>
+            </div>
             <div class="card" style="padding:12px;background:var(--bg-subtle);">
               <div class="font-semibold mb-1">Mẹo thao tác nhanh:</div>
               <ul style="padding-left:18px;color:var(--text-secondary);">
-                <li>Ở màn hình POS, gõ mã <code>SP001</code> rồi nhấn <b>Enter</b> để thêm ngay vào giỏ.</li>
-                <li>Click vào biến động <code>[TITLE]</code>, <code>[TABLE_BUY]</code> trong Cài đặt để chèn vào mẫu in.</li>
-                <li>Dùng nút <b>File Excel mẫu</b> trước khi Import để tránh sai tên cột.</li>
+                <li>Ở POS, gõ mã <code>SP001</code> rồi nhấn <b>Enter</b> để thêm ngay vào giỏ.</li>
+                <li>Dùng <b>Lưu nháp</b> nếu đơn chưa thanh toán xong và mở lại từ nút <b>Nháp</b>.</li>
+                <li>Sau khi xuất hóa đơn, bấm <b>Chia sẻ (.json)</b> để gửi file mã hóa AES-256-GCM sang máy khác in.</li>
               </ul>
             </div>
           </div>
         `,
         footerHtml: `<button type="button" class="btn btn-primary" id="sup-ok">Đã hiểu</button>`
+      });
+      $("sup-copy-email").addEventListener("click", () => {
+        copyTextSafe("long.npn@outlook.com.vn");
+        showToast("Đã sao chép email long.npn@outlook.com.vn!", "success");
       });
       $("sup-ok").addEventListener("click", closeModal);
     });

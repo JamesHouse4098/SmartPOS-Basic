@@ -328,6 +328,7 @@ const SmartStorage = (function () {
       customers,
       discounts,
       orders,
+      drafts: [],
       updatedAt: new Date().toISOString()
     };
   }
@@ -528,6 +529,7 @@ const SmartStorage = (function () {
     if (!Array.isArray(chosen.customers)) chosen.customers = [];
     if (!Array.isArray(chosen.discounts)) chosen.discounts = [];
     if (!Array.isArray(chosen.orders)) chosen.orders = [];
+    if (!Array.isArray(chosen.drafts)) chosen.drafts = [];
 
     safeLocalSet(DATA_KEY, chosen);
     return chosen;
@@ -568,7 +570,167 @@ const SmartStorage = (function () {
     if (!Array.isArray(obj.customers)) obj.customers = [];
     if (!Array.isArray(obj.discounts)) obj.discounts = [];
     if (!Array.isArray(obj.orders)) obj.orders = [];
+    if (!Array.isArray(obj.drafts)) obj.drafts = [];
     return obj;
+  }
+
+  // Prototype-pollution-safe JSON parse
+  function safeJsonParse(text) {
+    return JSON.parse(String(text || ""), (key, value) => {
+      if (key === "__proto__" || key === "constructor" || key === "prototype") return undefined;
+      return value;
+    });
+  }
+
+  // Security level descriptions for storage backends
+  const SECURITY_LEVELS = {
+    local: {
+      level: "Thấp",
+      badgeClass: "badge-danger",
+      detail: "Dễ tấn công (dữ liệu nằm trực tiếp trong trình duyệt, có thể mất khi xóa cache hoặc bị script độc hại đọc)."
+    },
+    github: {
+      level: "Trung bình",
+      badgeClass: "badge-warning",
+      detail: "Nguy hiểm nếu để lộ repository. Cả tài khoản có thể bị tấn công."
+    },
+    supabase: {
+      level: "An toàn",
+      badgeClass: "badge-success",
+      detail: "Không để lộ API cho bất kỳ ai kể cả support của chúng tôi."
+    }
+  };
+
+  function bytesToB64(bytes) {
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function b64ToBytes(b64) {
+    const bin = atob(String(b64 || "").replace(/\s/g, ""));
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return arr;
+  }
+
+  function ensureWebCrypto() {
+    if (!window.crypto || !window.crypto.subtle) {
+      throw new Error("Trình duyệt không hỗ trợ Web Crypto API (cần mở qua HTTPS hoặc localhost).");
+    }
+    return window.crypto.subtle;
+  }
+
+  async function sha256Hex(text) {
+    if (window.crypto && window.crypto.subtle) {
+      const data = new TextEncoder().encode(String(text));
+      const digest = await window.crypto.subtle.digest("SHA-256", data);
+      return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    }
+    // Minimal non-crypto fallback only if Web Crypto is unavailable
+    let h = 2166136261;
+    const s = String(text);
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return ("00000000" + (h >>> 0).toString(16)).slice(-8);
+  }
+
+  async function deriveAesKey(password, saltBytes, iterations) {
+    const subtle = ensureWebCrypto();
+    const baseKey = await subtle.importKey(
+      "raw",
+      new TextEncoder().encode(password),
+      "PBKDF2",
+      false,
+      ["deriveKey"]
+    );
+    return subtle.deriveKey(
+      { name: "PBKDF2", salt: saltBytes, iterations, hash: "SHA-256" },
+      baseKey,
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["encrypt", "decrypt"]
+    );
+  }
+
+  async function encryptInvoicePackage(snapshot, password) {
+    if (!password || String(password).length < 6) {
+      throw new Error("Mật khẩu mã hóa phải có ít nhất 6 ký tự.");
+    }
+    const subtle = ensureWebCrypto();
+    const iterations = 250000;
+    const salt = window.crypto.getRandomValues(new Uint8Array(16));
+    const iv = window.crypto.getRandomValues(new Uint8Array(12));
+    const payloadJson = JSON.stringify(snapshot);
+    const integrityHash = await sha256Hex(payloadJson);
+    const inner = JSON.stringify({
+      readOnly: true,
+      exportedAt: new Date().toISOString(),
+      integrityHash,
+      snapshot
+    });
+    const key = await deriveAesKey(String(password), salt, iterations);
+    const ctBuf = await subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(inner));
+    return {
+      format: "SmartPOS-Encrypted-Invoice",
+      version: 1,
+      cipher: "AES-256-GCM",
+      kdf: "PBKDF2-SHA256",
+      iterations,
+      readOnly: true,
+      salt: bytesToB64(salt),
+      iv: bytesToB64(iv),
+      ciphertext: bytesToB64(new Uint8Array(ctBuf))
+    };
+  }
+
+  async function decryptInvoicePackage(envelope, password) {
+    if (!envelope || envelope.format !== "SmartPOS-Encrypted-Invoice" || !envelope.salt || !envelope.iv || !envelope.ciphertext) {
+      throw new Error("File JSON không phải hóa đơn chia sẻ mã hóa hợp lệ của SmartPOS.");
+    }
+    if (!password) {
+      throw new Error("Vui lòng nhập mật khẩu để giải mã hóa đơn.");
+    }
+    const subtle = ensureWebCrypto();
+    const iterations = Number(envelope.iterations) || 250000;
+    const salt = b64ToBytes(envelope.salt);
+    const iv = b64ToBytes(envelope.iv);
+    const ct = b64ToBytes(envelope.ciphertext);
+    const key = await deriveAesKey(String(password), salt, iterations);
+    let plainBuf;
+    try {
+      plainBuf = await subtle.decrypt({ name: "AES-GCM", iv }, key, ct);
+    } catch (e) {
+      throw new Error("Sai mật khẩu hoặc file hóa đơn đã bị chỉnh sửa / hỏng.");
+    }
+    const inner = safeJsonParse(new TextDecoder().decode(plainBuf));
+    if (!inner || !inner.snapshot || !inner.snapshot.order) {
+      throw new Error("Nội dung hóa đơn bên trong không hợp lệ.");
+    }
+    const recomputed = await sha256Hex(JSON.stringify(inner.snapshot));
+    if (inner.integrityHash && recomputed !== inner.integrityHash) {
+      throw new Error("Cảnh báo bảo mật: dữ liệu hóa đơn không khớp chữ ký toàn vẹn (SHA-256).");
+    }
+    return {
+      readOnly: true,
+      exportedAt: inner.exportedAt,
+      snapshot: inner.snapshot
+    };
+  }
+
+  function generateStrongPassword(len = 12) {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%&*";
+    const arr = new Uint8Array(len);
+    if (window.crypto && window.crypto.getRandomValues) {
+      window.crypto.getRandomValues(arr);
+    } else {
+      for (let i = 0; i < len; i++) arr[i] = Math.floor(Math.random() * 256);
+    }
+    let out = "";
+    for (let i = 0; i < len; i++) out += chars[arr[i] % chars.length];
+    return out;
   }
 
   async function pullFromRemote(overrideCfg) {
@@ -624,9 +786,15 @@ const SmartStorage = (function () {
 
   return {
     DEFAULT_PRINT_TEMPLATE,
+    SECURITY_LEVELS,
     getDefaultSettings,
     createMockData,
     normalizeData,
+    safeJsonParse,
+    sha256Hex,
+    encryptInvoicePackage,
+    decryptInvoicePackage,
+    generateStrongPassword,
     getConfig,
     saveConfig,
     testGitHub,

@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="no-referrer">
   <title>SmartPOS – Basic | Quản lý bán hàng tối giản</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -45,35 +46,38 @@
             <i data-lucide="hard-drive" class="icon-lg"></i>
             <div class="opt-title">LocalStorage</div>
             <div class="opt-desc">Lưu cục bộ trên trình duyệt này, chạy ngay tức thì.</div>
+            <span class="badge badge-danger sec-badge">Bảo mật: Thấp</span>
           </button>
           <button type="button" class="storage-option" data-engine="github" id="ob-opt-github">
             <i data-lucide="github" class="icon-lg"></i>
             <div class="opt-title">GitHub Repo</div>
             <div class="opt-desc">Đồng bộ dữ liệu dạng file JSON qua GitHub API.</div>
+            <span class="badge badge-warning sec-badge">Bảo mật: Trung bình</span>
           </button>
           <button type="button" class="storage-option" data-engine="supabase" id="ob-opt-supabase">
             <i data-lucide="database" class="icon-lg"></i>
             <div class="opt-title">Supabase Cloud</div>
             <div class="opt-desc">Lưu trữ đám mây PostgreSQL qua Supabase REST API.</div>
+            <span class="badge badge-success sec-badge">Bảo mật: An toàn</span>
           </button>
         </div>
 
         <!-- LocalStorage Warning -->
         <div id="ob-panel-local">
-          <div class="alert alert-warning">
-            <i data-lucide="alert-triangle"></i>
+          <div class="alert alert-danger">
+            <i data-lucide="shield-alert"></i>
             <div>
-              <strong>Lưu ý:</strong> Dữ liệu chỉ lưu trên trình duyệt này. Nếu bạn đổi máy, xóa dữ liệu trình duyệt hoặc chế độ ẩn danh, toàn bộ dữ liệu sẽ bị mất sạch!
+              <strong>Mức độ an toàn: Thấp (dễ tấn công).</strong> Dữ liệu chỉ lưu trên trình duyệt này. Nếu bạn đổi máy, xóa dữ liệu trình duyệt hoặc chế độ ẩn danh, toàn bộ dữ liệu sẽ bị mất sạch!
             </div>
           </div>
         </div>
 
         <!-- GitHub Config -->
         <div id="ob-panel-github" class="hidden">
-          <div class="alert alert-info mb-3">
-            <i data-lucide="info"></i>
+          <div class="alert alert-warning mb-3">
+            <i data-lucide="alert-triangle"></i>
             <div>
-              Tạo <b>Fine-grained Token</b> hoặc <b>Classic Token</b> (quyền <code>repo</code>) tại GitHub Settings &rarr; Developer settings. Nhập đúng tên repository dạng <code>username/repo</code>.
+              <strong>Mức độ an toàn: Trung bình.</strong> Nguy hiểm nếu để lộ repository. Cả tài khoản có thể bị tấn công. Hãy dùng repository <b>Private</b> và token quyền tối thiểu.
             </div>
           </div>
           <div class="form-row">
@@ -107,6 +111,12 @@
 
         <!-- Supabase Config -->
         <div id="ob-panel-supabase" class="hidden">
+          <div class="alert alert-success mb-3">
+            <i data-lucide="shield-check"></i>
+            <div>
+              <strong>Mức độ an toàn: An toàn.</strong> Không để lộ API cho bất kỳ ai kể cả support của chúng tôi.
+            </div>
+          </div>
           <div class="alert alert-info mb-3">
             <i data-lucide="info"></i>
             <div>
@@ -268,8 +278,12 @@
           <button type="button" class="btn btn-secondary btn-sm" id="login-fill-demo">Điền nhanh</button>
         </div>
 
-        <div class="text-center mt-4">
-          <button type="button" class="btn btn-ghost btn-sm" id="login-open-setup">
+        <div class="flex flex-col gap-2 mt-4">
+          <button type="button" class="btn btn-secondary btn-sm w-full" id="login-open-shared-btn">
+            <i data-lucide="file-lock-2" class="icon-sm"></i>
+            <span>Mở hóa đơn chia sẻ (.json)</span>
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm w-full" id="login-open-setup">
             <i data-lucide="sliders-horizontal" class="icon-sm"></i>
             <span>Cấu hình lại lưu trữ ban đầu</span>
           </button>
@@ -345,6 +359,10 @@
         </div>
 
         <div class="header-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="header-open-shared-btn" title="Mở hóa đơn chia sẻ (.json)">
+            <i data-lucide="file-lock-2" class="icon-sm"></i>
+            <span class="hide-xs">Mở HĐ chia sẻ</span>
+          </button>
           <button type="button" class="btn btn-ghost btn-sm" id="header-support-btn" title="Hỗ trợ">
             <i data-lucide="help-circle" class="icon-sm"></i>
             <span class="hide-xs">Hỗ trợ</span>
@@ -388,13 +406,19 @@
               <div class="pos-cart-header">
                 <div class="flex items-center gap-2">
                   <i data-lucide="shopping-bag" class="icon-sm"></i>
-                  <span class="font-semibold">Giỏ hàng hiện tại</span>
+                  <span class="font-semibold">Giỏ hàng</span>
                   <span class="badge badge-primary" id="pos-cart-count">0</span>
                 </div>
-                <button type="button" class="btn btn-ghost btn-sm" id="pos-clear-cart-btn">
-                  <i data-lucide="trash-2" class="icon-sm"></i>
-                  <span>Xóa</span>
-                </button>
+                <div class="flex items-center gap-1">
+                  <button type="button" class="btn btn-secondary btn-sm" id="pos-open-drafts-btn" title="Xem danh sách đơn nháp">
+                    <i data-lucide="file-clock" class="icon-sm"></i>
+                    <span>Nháp</span>
+                    <span class="badge badge-warning" id="pos-draft-count" style="padding:1px 6px;">0</span>
+                  </button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="pos-clear-cart-btn" title="Xóa giỏ hàng">
+                    <i data-lucide="trash-2" class="icon-sm"></i>
+                  </button>
+                </div>
               </div>
 
               <div class="pos-cart-items" id="pos-cart-items"></div>
@@ -451,6 +475,10 @@
                 </div>
 
                 <div class="flex gap-2 mt-2">
+                  <button type="button" class="btn btn-subtle" id="pos-save-draft-btn" title="Lưu đơn tạm chưa thanh toán">
+                    <i data-lucide="bookmark-plus" class="icon-sm"></i>
+                    <span>Lưu nháp</span>
+                  </button>
                   <button type="button" class="btn btn-secondary flex-1" id="pos-checkout-btn">
                     <i data-lucide="check" class="icon-sm"></i>
                     <span>Thanh toán</span>
@@ -766,14 +794,18 @@
               <div class="form-group">
                 <label class="form-label" for="set-storage-engine">Chọn nơi lưu trữ</label>
                 <select id="set-storage-engine" class="form-control">
-                  <option value="local">LocalStorage (Cục bộ trình duyệt)</option>
-                  <option value="github">GitHub API (File JSON)</option>
-                  <option value="supabase">Supabase REST API</option>
+                  <option value="local">LocalStorage — Bảo mật: Thấp</option>
+                  <option value="github">GitHub API — Bảo mật: Trung bình</option>
+                  <option value="supabase">Supabase REST API — Bảo mật: An toàn</option>
                 </select>
               </div>
-              <div id="set-local-warn" class="alert alert-warning mb-3">
+              <div id="set-security-level-box" class="alert alert-danger mb-3">
+                <i data-lucide="shield-alert" class="icon-sm"></i>
+                <div id="set-security-level-text"><strong>Mức độ an toàn: Thấp.</strong> Dễ tấn công (dữ liệu nằm trực tiếp trong trình duyệt).</div>
+              </div>
+              <div id="set-local-warn" class="alert alert-warning mb-3 hidden">
                 <i data-lucide="alert-triangle" class="icon-sm"></i>
-                <span>Lưu ý: Dữ liệu chỉ lưu trên trình duyệt này. Hãy thường xuyên sao lưu JSON hoặc xuất Excel.</span>
+                <span>Lưu ý: Hãy thường xuyên sao lưu JSON hoặc xuất Excel để tránh mất dữ liệu.</span>
               </div>
               <div id="set-gh-fields" class="hidden">
                 <div class="form-group">
@@ -843,6 +875,18 @@
                     <span>Chạy lại Onboarding</span>
                   </button>
                 </div>
+              </div>
+
+              <div style="border-top:1px solid var(--border-color);margin-top:16px;padding-top:16px;">
+                <div class="form-label mb-2">Bảo mật tài khoản đăng nhập</div>
+                <div class="form-row">
+                  <input type="password" id="set-new-pw" class="form-control" placeholder="Mật khẩu mới (>= 6 ký tự)" autocomplete="new-password">
+                  <button type="button" class="btn btn-secondary btn-sm" id="set-change-pw-btn">
+                    <i data-lucide="key-round" class="icon-sm"></i>
+                    <span>Đổi mật khẩu (SHA-256)</span>
+                  </button>
+                </div>
+                <p class="text-xs text-muted mt-1">Mật khẩu được băm bằng SHA-256. Tự động khóa tạm 30 giây nếu nhập sai 5 lần liên tiếp.</p>
               </div>
             </div>
           </div>
@@ -938,6 +982,10 @@
                 <span id="print-font-label" style="padding:4px 8px;font-weight:600;font-size:12.5px;">15px</span>
                 <button type="button" id="print-font-inc" title="Tăng cỡ chữ">A+</button>
               </div>
+              <button type="button" class="btn btn-secondary" id="print-share-btn" title="Xuất hóa đơn mã hóa AES-256-GCM để máy khác mở và in">
+                <i data-lucide="share-2" class="icon-sm"></i>
+                <span>Chia sẻ (.json)</span>
+              </button>
               <button type="button" class="btn btn-secondary" id="print-edit-tpl-btn">
                 <i data-lucide="edit-3" class="icon-sm"></i>
                 <span>Sửa mẫu in</span>
@@ -948,6 +996,10 @@
               </button>
             </div>
           </div>
+          <div id="print-readonly-banner" class="readonly-banner hidden no-print">
+            <i data-lucide="lock" class="icon-sm"></i>
+            <span><b>Chế độ chỉ đọc (Hóa đơn chia sẻ đã giải mã AES-256-GCM):</b> Dữ liệu sản phẩm, khách hàng thanh toán và bố cục trang được giữ nguyên 100% từ bên gửi — không thể thêm hàng hay chỉnh sửa.</span>
+          </div>
           <div class="receipt-stage">
             <div class="receipt-paper" id="print-receipt-content"></div>
           </div>
@@ -956,6 +1008,9 @@
       </main>
     </div>
   </div>
+
+  <!-- Shared Encrypted Invoice File Input -->
+  <input type="file" id="shared-invoice-file-input" accept=".json,application/json" class="hidden">
 
   <!-- ========================
        MODALS

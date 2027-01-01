@@ -1344,3 +1344,31 @@ tbody tr:hover { background-color: #f8fafc; }
     padding: 4px 2px !important;
   }
 }
+
+/* Security Level & Shared Read-Only Invoice */
+.storage-option .sec-badge {
+  margin-top: 8px;
+}
+.readonly-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--info-border);
+  background-color: var(--info-bg);
+  color: var(--info-text);
+  font-size: 13px;
+  margin-bottom: 14px;
+}
+.draft-item-card {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  background-color: var(--bg-app);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
