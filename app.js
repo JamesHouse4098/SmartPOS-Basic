@@ -2583,7 +2583,7 @@
     syncDemoBanner();
     showRootView("view-app");
     switchTab("pos");
-    const name = (user && user.user_metadata && (user.user_metadata.full_name || user.user_metadata.user_name)) || "GitHub";
+    const name = (user && ((user.user_metadata && (user.user_metadata.full_name || user.user_metadata.user_name)) || user.email)) || "tài khoản";
     showToast(`Đăng nhập thành công với tài khoản ${name}!`, "success");
   };
 

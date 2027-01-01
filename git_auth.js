@@ -9,6 +9,7 @@
   const DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_qEPCdmvh-vpTpqVSKpXKAQ_qq851254";
 
   const loginBtn = document.getElementById("login-btn");
+  const googleLoginBtn = document.getElementById("login-google-btn");
   const logoutBtn = document.getElementById("logout-btn");
   const userInfo = document.getElementById("user-info");
   const statusEl = document.getElementById("github-auth-status");
@@ -78,6 +79,7 @@
     if (!supabaseClient) {
       try {
         supabaseClient = window.supabase.createClient(creds.url, creds.anonKey);
+        window.supabaseClient = supabaseClient;
       } catch (err) {
         setStatus("Không thể khởi tạo Supabase Client: " + (err && err.message ? err.message : "lỗi cấu hình"), true);
         return null;
@@ -86,19 +88,25 @@
     return supabaseClient;
   }
 
+  // Expose helper so auth_gg.js shares the exact same Supabase client
+  window.getSmartPOSSupabaseClient = getClient;
+
   function renderSignedOut() {
     if (loginBtn) loginBtn.style.display = "inline-flex";
+    if (googleLoginBtn) googleLoginBtn.style.display = "inline-flex";
     if (logoutBtn) logoutBtn.style.display = "none";
     if (userInfo) userInfo.innerHTML = "";
   }
 
   function renderSignedIn(session) {
-    const meta = (session && session.user && session.user.user_metadata) || {};
-    const displayName = escText(meta.full_name || meta.user_name || "GitHub User");
-    const userName = escText(meta.user_name || "github");
+    const user = (session && session.user) || {};
+    const meta = user.user_metadata || {};
+    const displayName = escText(meta.full_name || meta.user_name || user.email || "Tài khoản");
+    const userName = escText(meta.user_name ? "@" + meta.user_name : (user.email || ""));
     const avatar = safeAvatarUrl(meta.avatar_url);
 
     if (loginBtn) loginBtn.style.display = "none";
+    if (googleLoginBtn) googleLoginBtn.style.display = "none";
     if (logoutBtn) logoutBtn.style.display = "inline-flex";
     if (userInfo) {
       userInfo.innerHTML = `
@@ -107,7 +115,7 @@
             ${avatar ? `<img src="${avatar}" alt="${displayName}" width="38" height="38" style="border-radius:50%;object-fit:cover;flex-shrink:0;" referrerpolicy="no-referrer">` : ""}
             <div class="text-xs min-w-0">
               <div class="font-semibold truncate" style="color:var(--text-main);font-size:13px;">${displayName}</div>
-              <div class="text-muted truncate">@${userName}</div>
+              <div class="text-muted truncate">${userName}</div>
             </div>
           </div>
           <span class="badge badge-primary" style="flex-shrink:0;">Tiếp tục &rarr;</span>
